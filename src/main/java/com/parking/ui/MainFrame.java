@@ -130,9 +130,8 @@ public class MainFrame extends JFrame implements ParkingListener {
 
     private void appendStartupLog() {
         int total = parkingService.getAllSpots().size();
-        int occupied = parkingService.getOccupiedSpots().size();
         appendLog(simClock.getCurrentTime(),
-                String.format("Sẵn sàng: %d ô đỗ (%d xe từ SQLite).", total, occupied),
+                String.format("Sẵn sàng: %d ô đỗ.", total),
                 UiTheme.TEXT_SECONDARY);
     }
 
