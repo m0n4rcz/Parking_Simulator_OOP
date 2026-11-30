@@ -177,7 +177,7 @@ public class MainFrame extends JFrame implements ParkingListener {
         title.setFont(UiTheme.FONT_TITLE);
         title.setForeground(UiTheme.TEXT_PRIMARY);
 
-        JLabel subtitle = new JLabel("Hệ thống Quản lý & Mô phỏng Bãi đỗ xe Thông minh · Kiến trúc 3 tầng OOP");
+        JLabel subtitle = new JLabel("Hệ thống Quản lý & Mô phỏng Bãi đỗ xe Thông minh");
         subtitle.setFont(UiTheme.FONT_SUBTITLE);
         subtitle.setForeground(UiTheme.TEXT_SECONDARY);
         subtitle.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
@@ -225,10 +225,9 @@ public class MainFrame extends JFrame implements ParkingListener {
         servedSubVal = new JLabel("0 lượt · TB 0 phút");
         rejectedVal = new JLabel("0");
 
-        strip.add(buildSimpleKpiCard("TỔNG SỐ Ô", totalSpotsVal, UiTheme.TEXT_PRIMARY, new JLabel("3 tầng tiêu chuẩn")));
+        strip.add(buildSimpleKpiCard("TỔNG SỐ Ô", totalSpotsVal, UiTheme.TEXT_PRIMARY, null));
 
-        JLabel availSub = new JLabel("Sẵn sàng tiếp nhận xe");
-        strip.add(buildSimpleKpiCard("Ô CÒN TRỐNG", availableSpotsVal, UiTheme.SUCCESS, availSub));
+        strip.add(buildSimpleKpiCard("Ô CÒN TRỐNG", availableSpotsVal, UiTheme.SUCCESS, null));
 
         // Card Lấp đầy kèm progress bar
         UiTheme.RoundedPanel occCard = new UiTheme.RoundedPanel(10, UiTheme.BG_SURFACE, UiTheme.BORDER_DEFAULT);
@@ -275,8 +274,7 @@ public class MainFrame extends JFrame implements ParkingListener {
 
         strip.add(buildSimpleKpiCard("DOANH THU", revenueVal, UiTheme.PRIMARY, servedSubVal));
 
-        JLabel rejSub = new JLabel("Từ chối khi bãi đầy");
-        strip.add(buildSimpleKpiCard("XE BỊ TỪ CHỐI", rejectedVal, UiTheme.TEXT_PRIMARY, rejSub));
+        strip.add(buildSimpleKpiCard("XE BỊ TỪ CHỐI", rejectedVal, UiTheme.TEXT_PRIMARY, null));
 
         return strip;
     }
@@ -293,12 +291,17 @@ public class MainFrame extends JFrame implements ParkingListener {
         valueLabel.setFont(UiTheme.FONT_KPI_VALUE);
         valueLabel.setForeground(valueColor);
 
-        subLabel.setFont(UiTheme.FONT_CAPTION);
-        subLabel.setForeground(UiTheme.TEXT_SECONDARY);
-
         card.add(title, BorderLayout.NORTH);
         card.add(valueLabel, BorderLayout.CENTER);
-        card.add(subLabel, BorderLayout.SOUTH);
+        if (subLabel != null) {
+            subLabel.setFont(UiTheme.FONT_CAPTION);
+            subLabel.setForeground(UiTheme.TEXT_SECONDARY);
+            card.add(subLabel, BorderLayout.SOUTH);
+        } else {
+            JLabel spacer = new JLabel(" ");
+            spacer.setFont(UiTheme.FONT_CAPTION);
+            card.add(spacer, BorderLayout.SOUTH);
+        }
         return card;
     }
 
@@ -332,7 +335,7 @@ public class MainFrame extends JFrame implements ParkingListener {
         card.setLayout(new BorderLayout(0, 10));
         card.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
-        JLabel title = new JLabel("Vận hành Thủ công (Manual Mode)");
+        JLabel title = new JLabel("Vận hành Thủ công");
         title.setFont(UiTheme.FONT_SECTION);
         title.setForeground(UiTheme.TEXT_PRIMARY);
         card.add(title, BorderLayout.NORTH);
@@ -422,7 +425,7 @@ public class MainFrame extends JFrame implements ParkingListener {
 
         card.add(form, BorderLayout.CENTER);
 
-        feedbackLabel = new JLabel("Sẵn sàng tiếp nhận thao tác Check-in / Check-out.");
+        feedbackLabel = new JLabel(" ");
         feedbackLabel.setFont(UiTheme.FONT_CAPTION);
         feedbackLabel.setForeground(UiTheme.TEXT_SECONDARY);
         feedbackLabel.setBorder(BorderFactory.createEmptyBorder(2, 2, 0, 2));
@@ -480,7 +483,7 @@ public class MainFrame extends JFrame implements ParkingListener {
         JPanel feeRow = new JPanel(new BorderLayout(8, 0));
         feeRow.setOpaque(false);
 
-        JLabel feeLbl = new JLabel("Biểu phí (Strategy):");
+        JLabel feeLbl = new JLabel("Biểu phí:");
         feeLbl.setFont(UiTheme.FONT_BODY);
         feeLbl.setForeground(UiTheme.TEXT_SECONDARY);
 
@@ -526,7 +529,7 @@ public class MainFrame extends JFrame implements ParkingListener {
         logTab.setBorder(BorderFactory.createEmptyBorder(6, 4, 2, 4));
         logPane = new JTextPane();
         logPane.setEditable(false);
-        logPane.setFont(new java.awt.Font(UiTheme.MONO_FONT_NAME, java.awt.Font.PLAIN, 11));
+        logPane.setFont(UiTheme.FONT_LOG);
         logPane.setBackground(UiTheme.BG_SUBTLE);
         logPane.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
         logDoc = logPane.getStyledDocument();

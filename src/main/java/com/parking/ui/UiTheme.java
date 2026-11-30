@@ -65,7 +65,7 @@ public final class UiTheme {
 
     // Font chữ (hỗ trợ tiếng Việt UTF-8 đầy đủ trên Windows)
     public static final String UI_FONT_NAME = "Segoe UI";
-    public static final String MONO_FONT_NAME = "Consolas";
+    public static final String NUMERIC_FONT_NAME = "Bahnschrift";
 
     public static final Font FONT_TITLE = new Font(UI_FONT_NAME, Font.BOLD, 18);
     public static final Font FONT_SUBTITLE = new Font(UI_FONT_NAME, Font.PLAIN, 12);
@@ -74,10 +74,10 @@ public final class UiTheme {
     public static final Font FONT_BODY_BOLD = new Font(UI_FONT_NAME, Font.BOLD, 12);
     public static final Font FONT_CAPTION = new Font(UI_FONT_NAME, Font.PLAIN, 11);
 
-    public static final Font FONT_KPI_VALUE = new Font(MONO_FONT_NAME, Font.BOLD, 20);
-    public static final Font FONT_CLOCK = new Font(MONO_FONT_NAME, Font.BOLD, 14);
-    public static final Font FONT_PLATE = new Font(MONO_FONT_NAME, Font.BOLD, 12);
-    public static final Font FONT_LOG = new Font(MONO_FONT_NAME, Font.PLAIN, 12);
+    public static final Font FONT_KPI_VALUE = new Font(NUMERIC_FONT_NAME, Font.BOLD, 22);
+    public static final Font FONT_CLOCK = new Font(NUMERIC_FONT_NAME, Font.BOLD, 15);
+    public static final Font FONT_PLATE = new Font(NUMERIC_FONT_NAME, Font.BOLD, 13);
+    public static final Font FONT_LOG = new Font(UI_FONT_NAME, Font.PLAIN, 12);
 
     private static final NumberFormat VND_FORMAT = NumberFormat.getIntegerInstance(Locale.US);
 
