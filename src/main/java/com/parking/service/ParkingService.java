@@ -309,4 +309,12 @@ public class ParkingService {
         }
         return Optional.ofNullable(activeBySpotId.get(spotId.trim().toUpperCase()));
     }
+
+    public synchronized List<ParkingSession> getHistorySessions(int limit) {
+        if (limit <= 0) {
+            return new ArrayList<>();
+        }
+        List<ParkingSession> history = repo.findHistorySessions(limit);
+        return history != null ? history : new ArrayList<>();
+    }
 }
