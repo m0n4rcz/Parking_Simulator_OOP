@@ -1,85 +1,41 @@
 # Smart Parking Management & Simulation System
 
-> **Môn học:** Object-Oriented Programming (IT3100E - SoICT - HUST)  
-> **Giảng viên hướng dẫn:** PGS. Lê Đức Hậu  
+Đồ án môn học Lập trình Hướng đối tượng (IT3100 / IT3103 - SoICT - HUST).
+Xây dựng phần mềm quản lý và mô phỏng bãi đỗ xe 3 tầng (60 ô đỗ) bằng Java 17, Java Swing và SQLite.
 
----
+## 1. Chức năng chính
+- **Thủ công (Manual):** Check-in (tự chọn ô nhỏ nhất còn trống vừa kích cỡ xe) và Check-out theo ô hoặc biển số.
+- **Mô phỏng (Simulation):** Đồng hồ ảo (`SimClock`) kết hợp `SimulationController` sinh luồng xe vào/ra tự động ở tốc độ 1x, 2x, 5x.
+- **Tính phí (Strategy):** Hỗ trợ đổi qua lại giữa tính theo giờ (`HourlyFee`, miễn phí 15 phút đầu) và đồng giá (`FlatFee`).
+- **Lưu trữ SQLite:** Lưu danh sách ô đỗ và lịch sử phiên gửi xe vào `parking.db`; tự khôi phục xe đang đỗ khi mở lại ứng dụng.
 
-## 1. Giới thiệu Đề tài
-Dự án xây dựng phần mềm quản lý và mô phỏng bãi đỗ xe thông minh đa tầng áp dụng chuẩn mực lập trình hướng đối tượng (OOP) trên nền tảng Java 17.
-
-Hệ thống hỗ trợ 2 chế độ vận hành:
-1. **Chế độ Thủ công (Manual Mode):** Nhân viên vận hành check-in và check-out từng xe trực tiếp trên giao diện.
-2. **Chế độ Mô phỏng (Simulation Mode):** Đồng hồ giả lập thời gian ảo (`SimClock`) kết hợp `javax.swing.Timer` sinh ngẫu nhiên luồng xe vào/ra bãi theo thời gian thực (hỗ trợ tốc độ 1x, 2x, 5x).
-
----
-
-## 2. Kiến trúc 3 tầng (3-Tier Architecture)
-
-```
-+-------------------------------------------------------------+
-| 1. UI Layer (Java Swing)                                    |
-|    MainFrame, FloorGridPanel, SpotButton, SimulationControl |
-+-------------------------------------------------------------+
-        | (Gọi nghiệp vụ)               ^ (Observer Events)
-        v                               |
-+-------------------------------------------------------------+
-| 2. Service Layer (Business Logic & Simulation)              |
-|    ParkingService, FeeStrategy (Hourly/Flat), SimClock, Stats|
-+-------------------------------------------------------------+
-        | (Lưu trữ / Truy vấn)
-        v
-+-------------------------------------------------------------+
-| 3. Data Layer (Persistence Layer)                           |
-|    SessionRepository -> SqliteSessionRepository (JDBC)      |
-+-------------------------------------------------------------+
-```
-
----
-
-## 3. Cấu trúc Thư mục Mã nguồn (Tầng Cốt lõi của Nhóm trưởng)
-
+## 2. Cấu trúc thư mục mã nguồn
 ```text
-Parking_sim_pj/
-├── pom.xml                                   # Cấu hình Maven chuẩn Java 17
-├── docs/
-│   └── UML_DESIGN.md                         # Đặc tả thiết kế Use Case & Class Diagram
-├── src/main/java/com/parking/
-│   ├── App.java                              # Điểm khởi chạy trung tâm (Bootstrap & Wiring)
-│   ├── model/                                # Tầng Thực thể (Model Layer)
-│   │   ├── SpotSize.java                     # Enum phân cấp: SMALL, MEDIUM, LARGE
-│   │   ├── Vehicle.java                      # Lớp trừu tượng (Abstraction & Encapsulation)
-│   │   ├── Motorcycle.java                   # Xe máy (Inheritance & Polymorphism)
-│   │   ├── Car.java                          # Ô tô con
-│   │   ├── Truck.java                        # Xe tải / Xe khách
-│   │   ├── ParkingSpot.java                  # Quản lý ô đỗ (canFit, occupy, release)
-│   │   ├── ParkingSession.java               # Phiên gửi xe
-│   │   └── ModelSelfTest.java                # Test runner độc lập cho tầng Model (33 tests pass)
-│   ├── service/
-│   │   └── FeeStrategy.java                  # Interface Strategy tính phí
-│   ├── event/
-│   │   └── ParkingListener.java              # Interface Observer thông báo sự kiện
-│   └── data/
-│       └── SessionRepository.java            # Interface Repository lưu trữ SQLite
-└── src/test/java/com/parking/model/
-    └── ModelTest.java                        # Unit Test chuẩn JUnit 5
+src/
+├── main/java/com/parking/
+│   ├── App.java                              # Khởi tạo và kết nối 3 tầng
+│   ├── model/                                # SpotSize, Vehicle, Motorcycle, Car, Truck, ParkingSpot, ParkingSession, ModelSelfTest
+│   ├── data/                                 # SessionRepository, DatabaseManager, SqliteSessionRepository
+│   ├── event/                                # ParkingListener
+│   ├── factory/                              # VehicleFactory
+│   ├── service/                              # ParkingService, FeeStrategy, HourlyFee, FlatFee, SimClock, Stats
+│   └── ui/                                   # MainFrame, FloorGridPanel, SpotButton, SpotDetailDialog, SimulationController, UiTheme, UiIcons
+└── test/java/com/parking/
+    ├── data/SqliteSessionRepositoryTest.java
+    ├── model/ModelTest.java
+    └── service/
+        ├── FeeStrategyTest.java
+        └── ServiceCheckInTest.java
 ```
 
----
-
-## 4. Hướng dẫn Biên dịch và Chạy Thử nghiệm
-
-### Yêu cầu môi trường:
-- **JDK 17+**
-- **Maven 3.8+** (hoặc mở trực tiếp bằng IntelliJ IDEA / Eclipse)
-
-### Chạy kiểm thử Unit Test:
-```bash
-# Bằng Maven:
-mvn test
-
-# Hoặc biên dịch chạy độc lập bằng javac:
-javac -encoding UTF-8 -d bin src/main/java/com/parking/model/*.java
-java -cp bin com.parking.model.ModelSelfTest
-```
-*(Hiện tại 33/33 tests đạt 100% PASS)*.
+## 3. Yêu cầu & Cách chạy
+- **Yêu cầu:** JDK 17+, Maven 3.8+ (hoặc mở bằng IntelliJ IDEA).
+- **Chạy kiểm thử:**
+  ```bash
+  mvn test
+  ```
+- **Chạy ứng dụng:** Mở `src/main/java/com/parking/App.java` trong IDE và chạy `main()`, hoặc đóng gói rồi chạy file JAR:
+  ```bash
+  mvn package
+  java -jar target/parking-simulator-1.0.0.jar
+  ```

@@ -88,7 +88,12 @@ public class SimulationController {
 
         if (random.nextDouble() < ARRIVAL_PROBABILITY) {
             Vehicle incomingVehicle = VehicleFactory.randomVehicle();
-            boolean parked = parkingService.checkIn(incomingVehicle, currentTime);
+            boolean parked = false;
+            try {
+                parked = parkingService.checkIn(incomingVehicle, currentTime);
+            } catch (IllegalStateException ignored) {
+                // Bỏ qua nếu biển số sinh ngẫu nhiên vô tình trùng xe đang đỗ
+            }
 
             if (parked) {
                 String assignedSpotId = findSpotIdByLicensePlate(incomingVehicle.getLicensePlate());
