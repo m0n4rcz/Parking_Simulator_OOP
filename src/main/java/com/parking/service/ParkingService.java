@@ -1,87 +1,130 @@
 package com.parking.service;
 
-import com.parking.event.ParkingEventListener;
-import com.parking.fee.FeeStrategy;
+import com.parking.data.SessionRepository;
+import com.parking.event.ParkingListener;
+import com.parking.model.Car;
+import com.parking.model.Motorcycle;
 import com.parking.model.ParkingSession;
 import com.parking.model.ParkingSpot;
-import com.parking.model.Stats;
+import com.parking.model.SpotSize;
+import com.parking.model.Truck;
 import com.parking.model.Vehicle;
-import com.parking.repository.SessionRepository;
-import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Core parking business logic.
- *
- * <p>All state-changing methods are {@code synchronized}, so a spot can never be handed to two
- * vehicles. Persistence happens <em>before</em> in-memory state changes: if the repository
- * throws, spots, stats and listeners are left untouched and the call can simply be retried.
- * Listeners are notified last; a failing listener is logged and never rolls anything back.
+ * Lớp xử lý nghiệp vụ cốt lõi của bãi đỗ xe thông minh (Service Layer).
+ * Quản lý check-in tối ưu ô đỗ (canFit), check-out tính phí đa hình (FeeStrategy),
+ * đồng bộ dữ liệu SQLite (SessionRepository) và phát sự kiện Observer (ParkingListener).
  */
 public class ParkingService {
     private static final Logger LOG = Logger.getLogger(ParkingService.class.getName());
 
     private final SessionRepository repo;
-    private final FeeStrategy currentFeeStrategy;
+    private FeeStrategy currentFeeStrategy;
     private final Map<String, ParkingSpot> spotsById = new LinkedHashMap<>();
     private final Map<String, ParkingSession> activeBySpotId = new HashMap<>();
-    private final CopyOnWriteArrayList<ParkingEventListener> listeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<ParkingListener> listeners = new CopyOnWriteArrayList<>();
+    private final AtomicLong nextSessionId = new AtomicLong(1L);
     private Stats stats = new Stats();
 
     public ParkingService(SessionRepository repo, FeeStrategy defaultFeeStrategy) {
         if (repo == null || defaultFeeStrategy == null) {
-            throw new IllegalArgumentException("repo and defaultFeeStrategy are required");
+            throw new IllegalArgumentException("repo và defaultFeeStrategy không được null!");
         }
         this.repo = repo;
         this.currentFeeStrategy = defaultFeeStrategy;
         loadSpots();
         restoreActiveSessions();
+        initializeSessionIdSequence();
         syncStats();
     }
 
     private void loadSpots() {
-        for (ParkingSpot spot : repo.loadAllSpots()) {
-            if (spotsById.putIfAbsent(spot.getId(), spot) != null) {
-                throw new IllegalStateException("Duplicate spot id in repository: " + spot.getId());
+        List<ParkingSpot> spots = repo.loadAllSpots();
+        if (spots == null) {
+            return;
+        }
+        for (ParkingSpot spot : spots) {
+            if (spotsById.putIfAbsent(spot.getSpotId(), spot) != null) {
+                throw new IllegalStateException("Trùng mã ô đỗ trong CSDL: " + spot.getSpotId());
             }
         }
     }
 
     private void restoreActiveSessions() {
-        for (ParkingSession session : repo.findAllActiveSessions()) {
-            ParkingSpot spot = spotsById.get(session.spotId());
+        List<ParkingSession> activeSessions = repo.findAllActiveSessions();
+        if (activeSessions == null) {
+            return;
+        }
+        for (ParkingSession session : activeSessions) {
+            ParkingSpot spot = spotsById.get(session.getSpotId());
             if (spot == null) {
                 throw new IllegalStateException(
-                        "Active session " + session.id() + " refers to unknown spot " + session.spotId());
+                        "Phiên gửi xe " + session.getSessionId()
+                                + " tham chiếu tới ô không tồn tại: " + session.getSpotId());
             }
-            if (!spot.isAvailable()) {
-                throw new IllegalStateException("Spot " + spot.getId() + " has more than one active session");
+            if (spot.isOccupied()) {
+                throw new IllegalStateException("Ô đỗ " + spot.getSpotId() + " có nhiều hơn một phiên đang hoạt động!");
             }
-            spot.occupy(session.vehicle());
-            activeBySpotId.put(spot.getId(), session);
+            Vehicle restoredVehicle = restoreVehicle(session);
+            spot.occupy(restoredVehicle);
+            activeBySpotId.put(spot.getSpotId(), session);
         }
     }
 
-    /** Aligns {@link #stats} with the live state (totals and occupancy; revenue is left alone). */
+    private void initializeSessionIdSequence() {
+        long maxId = activeBySpotId.values().stream()
+                .mapToLong(ParkingSession::getSessionId)
+                .max()
+                .orElse(0L);
+
+        List<ParkingSession> history = repo.findHistorySessions(Integer.MAX_VALUE);
+        if (history != null) {
+            long maxHistoryId = history.stream()
+                    .mapToLong(ParkingSession::getSessionId)
+                    .max()
+                    .orElse(0L);
+            maxId = Math.max(maxId, maxHistoryId);
+        }
+        nextSessionId.set(maxId + 1L);
+    }
+
+    private Vehicle restoreVehicle(ParkingSession session) {
+        String type = session.getVehicleType();
+        if (type == null) {
+            throw new IllegalStateException("Loại phương tiện không được null ở phiên " + session.getSessionId());
+        }
+        return switch (type.trim().toUpperCase()) {
+            case "MOTORCYCLE" -> new Motorcycle(session.getLicensePlate());
+            case "CAR" -> new Car(session.getLicensePlate());
+            case "TRUCK" -> new Truck(session.getLicensePlate());
+            default -> throw new IllegalStateException("Loại phương tiện không hợp lệ: " + type);
+        };
+    }
+
+    /** Đồng bộ tổng số ô và số ô đang có xe cho {@link #stats} lúc khởi tạo hoặc gán lại Stats. */
     private void syncStats() {
         stats.setTotalSpots(spotsById.size());
         stats.setOccupiedSpots(activeBySpotId.size());
     }
 
-    // ---------------------------------------------------------------- stats
+    // ---------------------------------------------------------------- stats & strategy
 
     public synchronized void setStats(Stats stats) {
         if (stats == null) {
-            throw new IllegalArgumentException("stats must not be null");
+            throw new IllegalArgumentException("stats không được null!");
         }
         this.stats = stats;
         syncStats();
@@ -91,29 +134,45 @@ public class ParkingService {
         return this.stats;
     }
 
+    public synchronized void setFeeStrategy(FeeStrategy feeStrategy) {
+        if (feeStrategy == null) {
+            throw new IllegalArgumentException("feeStrategy không được null!");
+        }
+        this.currentFeeStrategy = feeStrategy;
+    }
+
+    public synchronized FeeStrategy getFeeStrategy() {
+        return this.currentFeeStrategy;
+    }
+
     // ------------------------------------------------------------ listeners
 
-    public void addListener(ParkingEventListener listener) {
+    public void addListener(ParkingListener listener) {
         if (listener == null) {
-            throw new IllegalArgumentException("listener must not be null");
+            throw new IllegalArgumentException("listener không được null!");
         }
         listeners.addIfAbsent(listener);
     }
 
-    /** Broadcasts to a snapshot of the listeners; one failing listener never affects the rest. */
-    private void notifyListeners(Consumer<ParkingEventListener> event) {
-        for (ParkingEventListener listener : listeners) {
+    public void removeListener(ParkingListener listener) {
+        if (listener != null) {
+            listeners.remove(listener);
+        }
+    }
+
+    private void notifyListeners(Consumer<ParkingListener> event) {
+        for (ParkingListener listener : listeners) {
             try {
                 event.accept(listener);
             } catch (RuntimeException e) {
-                LOG.log(Level.WARNING, "Listener " + listener.getClass().getName() + " failed", e);
+                LOG.log(Level.WARNING, "Listener " + listener.getClass().getName() + " gặp lỗi khi xử lý sự kiện", e);
             }
         }
     }
 
     public void tick(LocalDateTime currentTime) {
         if (currentTime == null) {
-            throw new IllegalArgumentException("currentTime must not be null");
+            throw new IllegalArgumentException("currentTime không được null!");
         }
         notifyListeners(l -> l.onClockTick(currentTime));
     }
@@ -121,86 +180,133 @@ public class ParkingService {
     // ------------------------------------------------------------- check-in
 
     /**
-     * Parks a vehicle in the best available spot.
+     * Tiếp nhận xe vào bãi tại ô trống nhỏ nhất phù hợp (canFit).
      *
-     * @return the new active session, or empty if no suitable spot is free
-     * @throws IllegalArgumentException if an argument is null
-     * @throws IllegalStateException    if that vehicle is already parked
+     * @return true nếu đỗ xe thành công, false nếu bãi không còn ô phù hợp (kèm phát sự kiện onLotFull)
      */
-    public synchronized Optional<ParkingSession> checkIn(Vehicle vehicle, LocalDateTime entryTime) {
+    public synchronized boolean checkIn(Vehicle vehicle, LocalDateTime entryTime) {
         if (vehicle == null || entryTime == null) {
-            throw new IllegalArgumentException("vehicle and entryTime must not be null");
+            throw new IllegalArgumentException("vehicle và entryTime không được null!");
         }
-        if (isParked(vehicle)) {
-            throw new IllegalStateException("Vehicle " + vehicle.licensePlate() + " is already parked");
+        if (isVehicleParked(vehicle.getLicensePlate())) {
+            throw new IllegalStateException("Xe biển số " + vehicle.getLicensePlate() + " hiện đang ở trong bãi!");
         }
+
         Optional<ParkingSpot> found = findBestAvailableSpot(vehicle);
         if (found.isEmpty()) {
-            return Optional.empty();
+            notifyListeners(l -> l.onLotFull(vehicle));
+            return false;
         }
+
         ParkingSpot spot = found.get();
-        ParkingSession session = ParkingSession.start(vehicle, spot.getId(), entryTime);
+        long sessionId = nextSessionId.getAndIncrement();
+        ParkingSession session = new ParkingSession(
+                sessionId,
+                vehicle.getLicensePlate(),
+                vehicle.getVehicleType(),
+                spot.getSpotId(),
+                entryTime);
 
-        repo.save(session);                 // may throw: nothing has changed yet
+        repo.save(session);
         spot.occupy(vehicle);
-        activeBySpotId.put(spot.getId(), session);
-        stats.incrementOccupied();
+        activeBySpotId.put(spot.getSpotId(), session);
 
-        notifyListeners(l -> l.onVehicleParked(session));
-        return Optional.of(session);
+        notifyListeners(l -> l.onVehicleParked(spot, session));
+        return true;
     }
 
-    private boolean isParked(Vehicle vehicle) {
+    private boolean isVehicleParked(String licensePlate) {
         return activeBySpotId.values().stream()
-                .anyMatch(s -> s.vehicle().licensePlate().equals(vehicle.licensePlate()));
+                .anyMatch(s -> s.getLicensePlate().equalsIgnoreCase(licensePlate));
     }
 
     /**
-     * Best fit: the smallest free spot that is large enough for the vehicle, lowest id on ties.
-     * Does not reserve the spot.
+     * Tìm ô trống nhỏ nhất vừa với kích thước xe, ưu tiên tầng thấp và mã ô nhỏ nhất.
      */
     public synchronized Optional<ParkingSpot> findBestAvailableSpot(Vehicle vehicle) {
         if (vehicle == null) {
-            throw new IllegalArgumentException("vehicle must not be null");
+            throw new IllegalArgumentException("vehicle không được null!");
         }
         return spotsById.values().stream()
-                .filter(ParkingSpot::isAvailable)
-                .filter(s -> s.getType().compareTo(vehicle.type().minimumSpotType()) >= 0)
-                .min(Comparator.comparing(ParkingSpot::getType).thenComparing(ParkingSpot::getId));
+                .filter(spot -> spot.canFit(vehicle))
+                .min(Comparator.comparingInt((ParkingSpot s) -> s.getSize().getLevel())
+                        .thenComparingInt(ParkingSpot::getFloor)
+                        .thenComparing(ParkingSpot::getSpotId));
     }
 
     // ------------------------------------------------------------ check-out
 
     /**
-     * Closes the active session on a spot and charges the fee.
+     * Làm thủ tục cho xe rời bãi tại ô chỉ định, tính cước theo FeeStrategy hiện hành và cập nhật CSDL.
      *
-     * @return the closed session (with exit time and fee)
-     * @throws IllegalArgumentException if an argument is null/blank or exitTime precedes entry
-     * @throws IllegalStateException    if the spot has no active session (incl. already checked out)
+     * @return phiên gửi xe đã hoàn tất (có exitTime và fee)
      */
     public synchronized ParkingSession checkOut(String spotId, LocalDateTime exitTime) {
         if (spotId == null || spotId.isBlank() || exitTime == null) {
-            throw new IllegalArgumentException("spotId and exitTime are required");
+            throw new IllegalArgumentException("spotId và exitTime không được để trống!");
         }
-        ParkingSession session = activeBySpotId.get(spotId);
+        String normalizedSpotId = spotId.trim().toUpperCase();
+        ParkingSpot spot = spotsById.get(normalizedSpotId);
+        if (spot == null) {
+            throw new IllegalArgumentException("Không tìm thấy ô đỗ: " + normalizedSpotId);
+        }
+        ParkingSession session = activeBySpotId.get(normalizedSpotId);
         if (session == null) {
-            throw new IllegalStateException("No active session on spot " + spotId);
-        }
-        if (exitTime.isBefore(session.entryTime())) {
-            throw new IllegalArgumentException(
-                    "exitTime " + exitTime + " is before entryTime " + session.entryTime());
+            throw new IllegalStateException("Ô đỗ " + normalizedSpotId + " hiện không có phiên gửi xe nào!");
         }
 
-        long fee = currentFeeStrategy.calculateFee(Duration.between(session.entryTime(), exitTime));
-        ParkingSession closed = session.close(exitTime, fee);
+        SpotSize vehicleSize = spot.getCurrentVehicle() != null
+                ? spot.getCurrentVehicle().requiredSize()
+                : restoreVehicle(session).requiredSize();
 
-        repo.update(closed);                // may throw: nothing has changed yet
-        spotsById.get(spotId).release();
-        activeBySpotId.remove(spotId);
-        stats.decrementOccupied();
-        stats.addRevenue(fee);
+        long fee = currentFeeStrategy.calculateFee(session.getEntryTime(), exitTime, vehicleSize);
 
-        notifyListeners(l -> l.onVehicleLeft(closed));
-        return closed;
+        // Lưu CSDL trước khi thay đổi trạng thái trong RAM để bảo toàn tính nhất quán nếu DB lỗi
+        ParkingSession closedSnapshot = new ParkingSession(
+                session.getSessionId(),
+                session.getLicensePlate(),
+                session.getVehicleType(),
+                session.getSpotId(),
+                session.getEntryTime(),
+                exitTime,
+                fee);
+        repo.update(closedSnapshot);
+
+        session.completeSession(exitTime, fee);
+        spot.release();
+        activeBySpotId.remove(normalizedSpotId);
+
+        notifyListeners(l -> l.onVehicleLeft(spot, session));
+        return session;
+    }
+
+    // ------------------------------------------------------------ queries
+
+    public synchronized List<ParkingSpot> getAllSpots() {
+        return new ArrayList<>(spotsById.values());
+    }
+
+    public synchronized List<ParkingSpot> getOccupiedSpots() {
+        List<ParkingSpot> occupied = new ArrayList<>();
+        for (ParkingSpot spot : spotsById.values()) {
+            if (spot.isOccupied()) {
+                occupied.add(spot);
+            }
+        }
+        return occupied;
+    }
+
+    public synchronized Optional<ParkingSpot> findSpotById(String spotId) {
+        if (spotId == null || spotId.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(spotsById.get(spotId.trim().toUpperCase()));
+    }
+
+    public synchronized Optional<ParkingSession> getActiveSessionBySpotId(String spotId) {
+        if (spotId == null || spotId.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(activeBySpotId.get(spotId.trim().toUpperCase()));
     }
 }
