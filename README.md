@@ -1,6 +1,6 @@
 # Smart Parking Management & Simulation System
 
-Đồ án môn học Lập trình Hướng đối tượng (IT3100 / IT3103 - SoICT - HUST).
+Đồ án môn học Object-Oriented Programming (IT3100E - SoICT - HUST).
 Xây dựng phần mềm quản lý và mô phỏng bãi đỗ xe 3 tầng (60 ô đỗ) bằng Java 17, Java Swing và SQLite.
 
 ## 1. Chức năng chính
