@@ -8,7 +8,7 @@ import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@DisplayName("Kiểm thử Tầng Model - Nhóm Trưởng")
+@DisplayName("Kiểm thử Tầng Model")
 public class ModelTest {
 
     private Vehicle motorcycle;
@@ -31,7 +31,18 @@ public class ModelTest {
     }
 
     @Test
-    @DisplayName("Kiểm tra tính Đa hình của các loại xe")
+    @DisplayName("Kiểm tra phân cấp kích thước SpotSize.canFit")
+    void testSpotSizeHierarchy() {
+        assertTrue(SpotSize.SMALL.canFit(SpotSize.SMALL));
+        assertTrue(SpotSize.MEDIUM.canFit(SpotSize.SMALL));
+        assertTrue(SpotSize.LARGE.canFit(SpotSize.MEDIUM));
+        assertFalse(SpotSize.SMALL.canFit(SpotSize.MEDIUM));
+        assertFalse(SpotSize.MEDIUM.canFit(SpotSize.LARGE));
+        assertFalse(SpotSize.LARGE.canFit(null));
+    }
+
+    @Test
+    @DisplayName("Kiểm tra tính Đa hình và chuẩn hóa biển số của các loại xe")
     void testVehiclePolymorphism() {
         assertEquals(SpotSize.SMALL, motorcycle.requiredSize());
         assertEquals(SpotSize.MEDIUM, car.requiredSize());
@@ -40,6 +51,9 @@ public class ModelTest {
         assertEquals("MOTORCYCLE", motorcycle.getVehicleType());
         assertEquals("CAR", car.getVehicleType());
         assertEquals("TRUCK", truck.getVehicleType());
+
+        Vehicle lowercaseBike = new Motorcycle(" 29b1-88888 ");
+        assertEquals("29B1-88888", lowercaseBike.getLicensePlate());
     }
 
     @Test

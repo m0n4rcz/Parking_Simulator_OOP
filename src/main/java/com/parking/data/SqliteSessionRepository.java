@@ -1,4 +1,3 @@
-
 package com.parking.data;
 
 import com.parking.model.ParkingSession;

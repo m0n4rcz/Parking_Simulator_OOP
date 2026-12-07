@@ -4,8 +4,8 @@ import com.parking.model.SpotSize;
 import java.time.LocalDateTime;
 
 /**
- * Interface định nghĩa chiến lược tính phí gửi xe (Strategy Pattern - Slide 07).
- * Các lớp hiện thực: HourlyFee (tính theo giờ), FlatFee (đồng giá theo lượt).
+ * Interface định nghĩa chiến lược tính phí gửi xe (Strategy Pattern).
+ * Các lớp hiện thực: {@link HourlyFee} (tính theo giờ), {@link FlatFee} (đồng giá theo lượt).
  */
 public interface FeeStrategy {
     /**

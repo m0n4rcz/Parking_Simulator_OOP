@@ -2,12 +2,10 @@ package com.parking.service;
 
 import com.parking.data.SessionRepository;
 import com.parking.event.ParkingListener;
-import com.parking.model.Car;
-import com.parking.model.Motorcycle;
+import com.parking.factory.VehicleFactory;
 import com.parking.model.ParkingSession;
 import com.parking.model.ParkingSpot;
 import com.parking.model.SpotSize;
-import com.parking.model.Truck;
 import com.parking.model.Vehicle;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -102,16 +100,13 @@ public class ParkingService {
     }
 
     private Vehicle restoreVehicle(ParkingSession session) {
-        String type = session.getVehicleType();
-        if (type == null) {
-            throw new IllegalStateException("Loại phương tiện không được null ở phiên " + session.getSessionId());
+        try {
+            return VehicleFactory.createVehicle(session.getVehicleType(), session.getLicensePlate());
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException(
+                    "Dữ liệu loại phương tiện không hợp lệ ở phiên " + session.getSessionId() + ": " + session.getVehicleType(),
+                    e);
         }
-        return switch (type.trim().toUpperCase()) {
-            case "MOTORCYCLE" -> new Motorcycle(session.getLicensePlate());
-            case "CAR" -> new Car(session.getLicensePlate());
-            case "TRUCK" -> new Truck(session.getLicensePlate());
-            default -> throw new IllegalStateException("Loại phương tiện không hợp lệ: " + type);
-        };
     }
 
     /** Đồng bộ tổng số ô và số ô đang có xe cho {@link #stats} lúc khởi tạo hoặc gán lại Stats. */

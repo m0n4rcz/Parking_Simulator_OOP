@@ -9,7 +9,8 @@ import com.parking.model.Vehicle;
 import java.util.Random;
 
 /**
- * Factory Pattern chịu trách nhiệm sinh ngẫu nhiên phương tiện và biển số xe.
+ * Factory Pattern chịu trách nhiệm khởi tạo các đối tượng {@link Vehicle}
+ * từ loại xe, kích thước hoặc sinh ngẫu nhiên kèm biển số định dạng Việt Nam.
  */
 public class VehicleFactory {
     private static final Random RANDOM = new Random();
@@ -18,6 +19,35 @@ public class VehicleFactory {
 
     private VehicleFactory() {
         // Ngăn khởi tạo instance cho lớp tiện ích Factory
+    }
+
+    /**
+     * Khởi tạo phương tiện cụ thể dựa theo tên loại xe ("MOTORCYCLE", "CAR", "TRUCK").
+     */
+    public static Vehicle createVehicle(String vehicleType, String licensePlate) {
+        if (vehicleType == null || vehicleType.isBlank()) {
+            throw new IllegalArgumentException("Loại phương tiện không được để trống!");
+        }
+        return switch (vehicleType.trim().toUpperCase()) {
+            case "MOTORCYCLE" -> new Motorcycle(licensePlate);
+            case "CAR" -> new Car(licensePlate);
+            case "TRUCK" -> new Truck(licensePlate);
+            default -> throw new IllegalArgumentException("Loại phương tiện không hợp lệ: " + vehicleType);
+        };
+    }
+
+    /**
+     * Khởi tạo phương tiện cụ thể dựa theo kích thước ô tiêu chuẩn ({@link SpotSize}).
+     */
+    public static Vehicle createVehicle(SpotSize size, String licensePlate) {
+        if (size == null) {
+            throw new IllegalArgumentException("Kích thước phương tiện không được null!");
+        }
+        return switch (size) {
+            case SMALL -> new Motorcycle(licensePlate);
+            case MEDIUM -> new Car(licensePlate);
+            case LARGE -> new Truck(licensePlate);
+        };
     }
 
     /**

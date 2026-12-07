@@ -4,8 +4,7 @@ import java.util.Objects;
 
 /**
  * Lớp trừu tượng đại diện cho một phương tiện giao thông.
- * Minh họa tính Trừu tượng (Abstraction - Slide 03, 07)
- * và Đóng gói dữ liệu (Encapsulation - Slide 03).
+ * Minh họa tính Trừu tượng (Abstraction) và Đóng gói dữ liệu (Encapsulation).
  */
 public abstract class Vehicle {
     private final String licensePlate;
@@ -35,7 +34,7 @@ public abstract class Vehicle {
 
     /**
      * Phương thức trừu tượng: Yêu cầu kích thước ô đỗ tối thiểu cho loại xe này.
-     * Minh họa tính Đa hình (Polymorphism - Slide 07).
+     * Minh họa tính Đa hình (Polymorphism).
      *
      * @return Kích thước ô đỗ yêu cầu (SpotSize)
      */

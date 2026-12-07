@@ -134,15 +134,8 @@ public class SimulationController {
     }
 
     private boolean isSpotStillOccupied(String spotId) {
-        List<ParkingSpot> occupiedSpots = parkingService.getOccupiedSpots();
-        if (occupiedSpots == null) {
-            return false;
-        }
-        for (ParkingSpot spot : occupiedSpots) {
-            if (spotId.equals(spot.getSpotId()) && spot.isOccupied()) {
-                return true;
-            }
-        }
-        return false;
+        return parkingService.findSpotById(spotId)
+                .map(ParkingSpot::isOccupied)
+                .orElse(false);
     }
 }

@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /**
  * Lớp biểu diễn một ô đỗ xe trong bãi.
- * Minh họa tính Đóng gói nghiêm ngặt (Encapsulation - Slide 03):
+ * Minh họa tính Đóng gói nghiêm ngặt (Encapsulation):
  * - Thuộc tính dữ liệu private.
  * - Trạng thái occupied chỉ có thể thay đổi thông qua phương thức nghiệp vụ occupy() và release().
  * - Bảo đảm bất biến (Invariant): Không thể xếp đè xe vào ô đã có xe hoặc ô không vừa kích cỡ.

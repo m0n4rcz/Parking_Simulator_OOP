@@ -9,8 +9,7 @@ import java.util.Optional;
 
 /**
  * Interface cho tầng lưu trữ dữ liệu phiên gửi xe và ô đỗ (Repository Pattern).
- * Phân tách tầng trừu tượng (Abstraction - Slide 07) khỏi SQLite JDBC.
- * Được bàn giao cho ĐỒNG MINH TUÂN hiện thực (SqliteSessionRepository).
+ * Phân tách tầng trừu tượng (Abstraction) khỏi cài đặt cụ thể SQLite JDBC.
  */
 public interface SessionRepository {
     /**

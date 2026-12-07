@@ -176,7 +176,6 @@ public final class UiTheme {
     public static class ActionButton extends JButton {
         private Color normalBg;
         private Color hoverBg;
-        private Color normalFg;
         private Color borderCol;
         private boolean hovered;
         private final int radius;
@@ -185,7 +184,6 @@ public final class UiTheme {
             super(text);
             this.normalBg = bg;
             this.hoverBg = hoverBg;
-            this.normalFg = fg;
             this.borderCol = borderCol;
             this.radius = 8;
 
@@ -218,7 +216,6 @@ public final class UiTheme {
         public void setColors(Color bg, Color hoverBg, Color fg, Color borderCol) {
             this.normalBg = bg;
             this.hoverBg = hoverBg;
-            this.normalFg = fg;
             this.borderCol = borderCol;
             setForeground(fg);
             repaint();

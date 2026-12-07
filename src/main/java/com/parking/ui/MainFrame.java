@@ -2,12 +2,9 @@ package com.parking.ui;
 
 import com.parking.event.ParkingListener;
 import com.parking.factory.VehicleFactory;
-import com.parking.model.Car;
-import com.parking.model.Motorcycle;
 import com.parking.model.ParkingSession;
 import com.parking.model.ParkingSpot;
 import com.parking.model.SpotSize;
-import com.parking.model.Truck;
 import com.parking.model.Vehicle;
 import com.parking.service.FeeStrategy;
 import com.parking.service.FlatFee;
@@ -589,11 +586,7 @@ public class MainFrame extends JFrame implements ParkingListener {
 
         VehicleOption selected = (VehicleOption) vehicleTypeCombo.getSelectedItem();
         SpotSize size = selected != null ? selected.size : SpotSize.MEDIUM;
-        Vehicle vehicle = switch (size) {
-            case SMALL -> new Motorcycle(rawPlate);
-            case LARGE -> new Truck(rawPlate);
-            case MEDIUM -> new Car(rawPlate);
-        };
+        Vehicle vehicle = VehicleFactory.createVehicle(size, rawPlate);
 
         LocalDateTime entryTime = simClock.getCurrentTime();
         try {

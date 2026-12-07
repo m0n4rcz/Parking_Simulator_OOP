@@ -8,8 +8,7 @@ import java.time.LocalDateTime;
 
 /**
  * Observer Interface để lắng nghe các sự kiện phát ra từ bãi xe (Observer Pattern).
- * Tách rời tầng Service khỏi giao diện Swing (Loose Coupling).
- * Giao tiếp giữa THÀNH VIÊN 2 (Service), THÀNH VIÊN 4 (Simulation) và THÀNH VIÊN 5 (UI).
+ * Tách rời tầng Service khỏi tầng Thống kê và giao diện Swing (Loose Coupling).
  */
 public interface ParkingListener {
     /**

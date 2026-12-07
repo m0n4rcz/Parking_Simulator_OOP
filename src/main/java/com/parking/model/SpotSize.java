@@ -2,8 +2,7 @@ package com.parking.model;
 
 /**
  * Kích thước ô đỗ và phân cấp phương tiện.
- * Áp dụng Enums trong Java (Slide 04, 05).
- * Thứ tự phân cấp: SMALL (0) < MEDIUM (1) < LARGE (2).
+ * Thứ tự phân cấp: SMALL (1) &lt; MEDIUM (2) &lt; LARGE (3).
  */
 public enum SpotSize {
     SMALL(1, "Nhỏ (Xe máy)"),
