@@ -1,29 +1,46 @@
 package com.parking.model;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /**
- * Lớp biểu diễn một ô đỗ xe trong bãi.
- * Minh họa tính Đóng gói nghiêm ngặt (Encapsulation):
- * - Thuộc tính dữ liệu private.
- * - Trạng thái occupied chỉ có thể thay đổi thông qua phương thức nghiệp vụ occupy() và release().
- * - Bảo đảm bất biến (Invariant): Không thể xếp đè xe vào ô đã có xe hoặc ô không vừa kích cỡ.
+ * Biểu diễn một ô đỗ xe thông minh trong bãi phức hợp 3 tầng.
+ * Hỗ trợ:
+ * - State Machine đầy đủ (AVAILABLE, RESERVED, OCCUPIED, MAINTENANCE, VIOLATION, ECO_SHUTDOWN)
+ * - Phân khu chức năng (STANDARD, EV_CHARGING, RESERVED_BAY, MIXED_QUOTA, VIP_DEDICATED, RESIDENT_ONLY)
+ * - Khóa gập mặt đất (Smart Floor Lock) cho ô VIP/Đặt trước và trụ sạc RFID cho ô EV
+ * - Đa sức chứa động (Dynamic Multi-Slot): 1 ô MEDIUM thường có thể chứa tối đa 3 xe máy
  */
 public class ParkingSpot {
+    public static final int MULTI_SLOT_MOTO_LIMIT = 3;
+
     private final String spotId;
     private final int floor;
     private final SpotSize size;
-    private boolean occupied;
-    private Vehicle currentVehicle;
+    private SpotZoneType zoneType;
+    private SpotStatus status;
+    private final boolean hasFloorLock;
+    private final boolean hasEvCharger;
+    private boolean floorLockRaised;
+    private boolean evChargerActive;
+    private String dedicatedPlate;
+    private String reservedForPlate;
+    private String violationNote;
+    private final List<Vehicle> parkedVehicles = new ArrayList<>();
 
-    /**
-     * Khởi tạo ô đỗ xe ban đầu ở trạng thái trống.
-     *
-     * @param spotId Mã ô đỗ duy nhất (Ví dụ: "F1-01")
-     * @param floor Tầng chứa ô đỗ (>= 1)
-     * @param size Kích thước của ô đỗ
-     */
     public ParkingSpot(String spotId, int floor, SpotSize size) {
+        this(spotId, floor, size, SpotZoneType.STANDARD, false, false, null);
+    }
+
+    public ParkingSpot(String spotId,
+                       int floor,
+                       SpotSize size,
+                       SpotZoneType zoneType,
+                       boolean hasFloorLock,
+                       boolean hasEvCharger,
+                       String dedicatedPlate) {
         if (spotId == null || spotId.trim().isEmpty()) {
             throw new IllegalArgumentException("Mã ô đỗ không được để trống!");
         }
@@ -36,8 +53,15 @@ public class ParkingSpot {
         this.spotId = spotId.trim().toUpperCase();
         this.floor = floor;
         this.size = size;
-        this.occupied = false;
-        this.currentVehicle = null;
+        this.zoneType = zoneType != null ? zoneType : SpotZoneType.STANDARD;
+        this.hasFloorLock = hasFloorLock;
+        this.hasEvCharger = hasEvCharger;
+        this.dedicatedPlate = (dedicatedPlate != null && !dedicatedPlate.isBlank())
+                ? Vehicle.normalizeDisplayPlate(dedicatedPlate)
+                : null;
+        this.status = SpotStatus.AVAILABLE;
+        this.floorLockRaised = hasFloorLock;
+        this.evChargerActive = false;
     }
 
     public String getSpotId() {
@@ -52,42 +76,210 @@ public class ParkingSpot {
         return size;
     }
 
+    public SpotZoneType getZoneType() {
+        return zoneType;
+    }
+
+    public void setZoneType(SpotZoneType zoneType) {
+        if (zoneType != null) {
+            this.zoneType = zoneType;
+        }
+    }
+
+    public SpotStatus getStatus() {
+        return status;
+    }
+
+    public boolean hasFloorLock() {
+        return hasFloorLock;
+    }
+
+    public boolean hasEvCharger() {
+        return hasEvCharger;
+    }
+
+    public boolean isFloorLockRaised() {
+        return floorLockRaised;
+    }
+
+    public void setFloorLockRaised(boolean raised) {
+        if (hasFloorLock) {
+            this.floorLockRaised = raised;
+        }
+    }
+
+    public boolean isEvChargerActive() {
+        return evChargerActive;
+    }
+
+    public void setEvChargerActive(boolean evChargerActive) {
+        this.evChargerActive = hasEvCharger && evChargerActive;
+    }
+
+    public String getDedicatedPlate() {
+        return dedicatedPlate;
+    }
+
+    public void setDedicatedPlate(String dedicatedPlate) {
+        this.dedicatedPlate = (dedicatedPlate != null && !dedicatedPlate.isBlank())
+                ? Vehicle.normalizeDisplayPlate(dedicatedPlate)
+                : null;
+    }
+
+    public String getReservedForPlate() {
+        return reservedForPlate;
+    }
+
+    public String getViolationNote() {
+        return violationNote;
+    }
+
     public boolean isOccupied() {
-        return occupied;
+        return !parkedVehicles.isEmpty();
     }
 
     public Vehicle getCurrentVehicle() {
-        return currentVehicle;
+        return parkedVehicles.isEmpty() ? null : parkedVehicles.get(0);
+    }
+
+    public List<Vehicle> getParkedVehicles() {
+        return Collections.unmodifiableList(parkedVehicles);
+    }
+
+    public int getParkedCount() {
+        return parkedVehicles.size();
     }
 
     /**
-     * Kiểm tra xem phương tiện có thể đỗ vừa vào ô này hay không.
-     * Điều kiện:
-     * 1. Ô đỗ hiện tại chưa có xe đỗ (!occupied).
-     * 2. Xe hợp lệ (not null).
-     * 3. Kích thước ô đỗ >= Kích thước yêu cầu của phương tiện (size.canFit).
-     *
-     * @param vehicle Phương tiện cần kiểm tra
-     * @return true nếu có thể đỗ vừa, ngược lại false
+     * Sức chứa tối đa theo chế độ multi-slot (1 ô MEDIUM thường/hỗn hợp chứa tối đa 3 xe máy).
      */
-    public boolean canFit(Vehicle vehicle) {
-        if (occupied || vehicle == null) {
+    public boolean supportsMultiSlotMotorcycles() {
+        return size == SpotSize.MEDIUM
+                && !hasEvCharger
+                && !hasFloorLock
+                && zoneType != SpotZoneType.VIP_DEDICATED
+                && zoneType != SpotZoneType.RESERVED_BAY;
+    }
+
+    public boolean canAcceptAdditionalMotorcycle() {
+        if (!supportsMultiSlotMotorcycles()) {
             return false;
         }
-        return this.size.canFit(vehicle.requiredSize());
+        if (status != SpotStatus.OCCUPIED && status != SpotStatus.AVAILABLE) {
+            return false;
+        }
+        if (parkedVehicles.isEmpty()) {
+            return true;
+        }
+        boolean allSmall = parkedVehicles.stream().allMatch(v -> v.requiredSize() == SpotSize.SMALL);
+        return allSmall && parkedVehicles.size() < MULTI_SLOT_MOTO_LIMIT;
     }
 
     /**
-     * Gán xe vào ô đỗ (Chiếm giữ ô đỗ).
-     *
-     * @param vehicle Phương tiện vào đỗ
-     * @throws IllegalStateException nếu ô đỗ đã có xe
-     * @throws IllegalArgumentException nếu xe không vừa kích thước
+     * Kiểm tra ô có sẵn sàng đón xe theo chế độ tiêu chuẩn (1 xe / 1 ô).
+     */
+    public boolean canFit(Vehicle vehicle) {
+        return canFit(vehicle, false);
+    }
+
+    /**
+     * Kiểm tra ô có thể nhận xe hay không (hỗ trợ chế độ multi-slot 3 xe máy / 1 ô MEDIUM).
+     */
+    public boolean canFit(Vehicle vehicle, boolean allowMultiSlotMoto) {
+        if (vehicle == null) {
+            return false;
+        }
+        if (status == SpotStatus.MAINTENANCE || status == SpotStatus.ECO_SHUTDOWN || status == SpotStatus.VIOLATION) {
+            return false;
+        }
+        if (!this.size.canFit(vehicle.requiredSize())) {
+            return false;
+        }
+        if (status == SpotStatus.RESERVED) {
+            return reservedForPlate != null
+                    && Vehicle.canonicalPlate(reservedForPlate).equals(vehicle.getCanonicalPlate());
+        }
+        if (parkedVehicles.isEmpty()) {
+            return true;
+        }
+        if (allowMultiSlotMoto && vehicle.requiredSize() == SpotSize.SMALL) {
+            return canAcceptAdditionalMotorcycle();
+        }
+        return false;
+    }
+
+    public void reserveFor(String licensePlate) {
+        if (isOccupied()) {
+            throw new IllegalStateException("Ô đỗ " + spotId + " đang có xe, không thể đặt trước!");
+        }
+        if (status == SpotStatus.MAINTENANCE || status == SpotStatus.ECO_SHUTDOWN) {
+            throw new IllegalStateException("Ô đỗ " + spotId + " đang bảo trì/tắt ECO!");
+        }
+        this.reservedForPlate = Vehicle.normalizeDisplayPlate(licensePlate);
+        this.status = SpotStatus.RESERVED;
+        if (hasFloorLock) {
+            this.floorLockRaised = true;
+        }
+    }
+
+    public void clearReservation() {
+        this.reservedForPlate = null;
+        if (!isOccupied() && status == SpotStatus.RESERVED) {
+            this.status = SpotStatus.AVAILABLE;
+        }
+        if (!isOccupied() && hasFloorLock) {
+            this.floorLockRaised = true;
+        }
+    }
+
+    public void setMaintenance(boolean maintenance) {
+        if (maintenance && isOccupied()) {
+            throw new IllegalStateException("Không thể chuyển ô đang có xe sang chế độ bảo trì!");
+        }
+        if (maintenance) {
+            this.reservedForPlate = null;
+            this.violationNote = null;
+            this.status = SpotStatus.MAINTENANCE;
+        } else if (this.status == SpotStatus.MAINTENANCE) {
+            this.status = SpotStatus.AVAILABLE;
+        }
+    }
+
+    public void setEcoShutdown(boolean eco) {
+        if (eco && isOccupied()) {
+            return; // Xe đang đỗ vẫn giữ nguyên, chỉ khóa các ô trống của tầng
+        }
+        if (eco && status == SpotStatus.AVAILABLE) {
+            this.status = SpotStatus.ECO_SHUTDOWN;
+        } else if (!eco && status == SpotStatus.ECO_SHUTDOWN) {
+            this.status = SpotStatus.AVAILABLE;
+        }
+    }
+
+    public void flagViolation(String note) {
+        this.violationNote = note;
+        this.status = SpotStatus.VIOLATION;
+    }
+
+    public void clearViolation() {
+        this.violationNote = null;
+        if (isOccupied()) {
+            this.status = SpotStatus.OCCUPIED;
+        } else if (reservedForPlate != null) {
+            this.status = SpotStatus.RESERVED;
+        } else {
+            this.status = SpotStatus.AVAILABLE;
+        }
+    }
+
+    /**
+     * Gán xe vào ô đỗ (hỗ trợ cả tiêu chuẩn 1 xe và multi-slot 3 xe máy).
      */
     public void occupy(Vehicle vehicle) {
-        if (this.occupied) {
-            throw new IllegalStateException("Ô đỗ " + spotId + " hiện đã có xe đang đỗ!");
-        }
+        occupy(vehicle, false);
+    }
+
+    public void occupy(Vehicle vehicle, boolean allowMultiSlotMoto) {
         if (vehicle == null) {
             throw new IllegalArgumentException("Không thể gán phương tiện null vào ô đỗ!");
         }
@@ -96,24 +288,84 @@ public class ParkingSpot {
                     "Ô đỗ cỡ %s không đủ sức chứa phương tiện %s yêu cầu cỡ %s!",
                     this.size, vehicle.getVehicleType(), vehicle.requiredSize()));
         }
-        this.occupied = true;
-        this.currentVehicle = vehicle;
+        if (status == SpotStatus.MAINTENANCE || status == SpotStatus.ECO_SHUTDOWN) {
+            throw new IllegalStateException("Ô đỗ " + spotId + " hiện không mở đón xe (" + status.getDisplayName() + ")!");
+        }
+        if (!parkedVehicles.isEmpty()) {
+            boolean canShare = allowMultiSlotMoto
+                    && vehicle.requiredSize() == SpotSize.SMALL
+                    && canAcceptAdditionalMotorcycle();
+            if (!canShare) {
+                throw new IllegalStateException("Ô đỗ " + spotId + " hiện đã có xe đang đỗ!");
+            }
+        }
+        parkedVehicles.add(vehicle);
+        this.reservedForPlate = null;
+        this.status = SpotStatus.OCCUPIED;
+        if (hasFloorLock) {
+            this.floorLockRaised = false; // Hạ khóa gập cho xe đỗ
+        }
     }
 
     /**
-     * Giải phóng ô đỗ khi xe rời đi.
-     *
-     * @return Phương tiện vừa rời khỏi ô đỗ
-     * @throws IllegalStateException nếu ô đỗ vốn đang trống
+     * Cho phép cưỡng bức ghi nhận xe đỗ vi phạm (mô phỏng xe thật tự ý đỗ vào ô cấm/đặt trước).
+     */
+    public void occupyWithViolation(Vehicle vehicle, String violationReason) {
+        if (vehicle == null) {
+            throw new IllegalArgumentException("vehicle không được null");
+        }
+        if (!parkedVehicles.isEmpty()) {
+            throw new IllegalStateException("Ô đỗ " + spotId + " đã có xe!");
+        }
+        parkedVehicles.add(vehicle);
+        this.violationNote = violationReason;
+        this.status = SpotStatus.VIOLATION;
+        if (hasFloorLock) {
+            this.floorLockRaised = false;
+        }
+    }
+
+    /**
+     * Giải phóng ô đỗ khi xe rời đi (xe đầu tiên hoặc duy nhất).
      */
     public Vehicle release() {
-        if (!this.occupied) {
+        if (parkedVehicles.isEmpty()) {
             throw new IllegalStateException("Ô đỗ " + spotId + " đang trống, không thể giải phóng!");
         }
-        Vehicle departedVehicle = this.currentVehicle;
-        this.occupied = false;
-        this.currentVehicle = null;
-        return departedVehicle;
+        Vehicle departed = parkedVehicles.remove(0);
+        updateStateAfterRelease();
+        return departed;
+    }
+
+    /**
+     * Giải phóng đúng 1 xe theo biển số (quan trọng khi ô MEDIUM chứa nhiều xe máy).
+     */
+    public Vehicle releaseVehicle(String licensePlate) {
+        if (parkedVehicles.isEmpty()) {
+            throw new IllegalStateException("Ô đỗ " + spotId + " đang trống, không thể giải phóng!");
+        }
+        String target = Vehicle.canonicalPlate(licensePlate);
+        for (int i = 0; i < parkedVehicles.size(); i++) {
+            if (parkedVehicles.get(i).getCanonicalPlate().equals(target)) {
+                Vehicle departed = parkedVehicles.remove(i);
+                updateStateAfterRelease();
+                return departed;
+            }
+        }
+        throw new IllegalStateException("Không tìm thấy xe " + licensePlate + " tại ô " + spotId);
+    }
+
+    private void updateStateAfterRelease() {
+        if (parkedVehicles.isEmpty()) {
+            this.evChargerActive = false;
+            this.violationNote = null;
+            this.status = (reservedForPlate != null) ? SpotStatus.RESERVED : SpotStatus.AVAILABLE;
+            if (hasFloorLock) {
+                this.floorLockRaised = true; // Nâng lại khóa gập bảo vệ ô VIP/Đặt trước
+            }
+        } else {
+            this.status = SpotStatus.OCCUPIED;
+        }
     }
 
     @Override
@@ -131,8 +383,7 @@ public class ParkingSpot {
 
     @Override
     public String toString() {
-        return String.format("ParkingSpot{id='%s', tầng=%d, cỡ=%s, trạng_thái=%s, xe=%s}",
-                spotId, floor, size, occupied ? "CÓ XE" : "TRỐNG", 
-                currentVehicle != null ? currentVehicle.getLicensePlate() : "None");
+        return String.format("ParkingSpot{id='%s', tầng=%d, cỡ=%s, khu=%s, trạng_thái=%s, số_xe=%d}",
+                spotId, floor, size, zoneType, status, parkedVehicles.size());
     }
 }
