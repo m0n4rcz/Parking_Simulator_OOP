@@ -1,70 +1,144 @@
 package com.parking.data;
 
+import com.parking.model.AuditLogEntry;
+import com.parking.model.BlacklistEntry;
+import com.parking.model.CustomerType;
+import com.parking.model.Incident;
 import com.parking.model.ParkingSession;
 import com.parking.model.ParkingSpot;
+import com.parking.model.Reservation;
+import com.parking.model.Subscription;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
- * Interface cho tầng lưu trữ dữ liệu phiên gửi xe và ô đỗ (Repository Pattern).
- * Phân tách tầng trừu tượng (Abstraction) khỏi cài đặt cụ thể SQLite JDBC.
+ * Interface cho tầng lưu trữ dữ liệu (Repository Pattern).
+ * Mở rộng hỗ trợ 7 bảng: spots, sessions, subscriptions, reservations, blacklist, incidents, audit_logs.
  */
 public interface SessionRepository {
-    /**
-     * Khởi tạo các bảng dữ liệu (spots, sessions) nếu chưa tồn tại.
-     */
+
+    record HistoricalStatsSummary(
+            long totalRevenue,
+            long totalEvRevenue,
+            long totalPenaltyRevenue,
+            long totalDiscount,
+            int servedCount,
+            long totalDurationMinutes,
+            double totalEvKwh,
+            long totalGatewayFees,
+            Map<CustomerType, Long> revenueByCustomerType) {
+        public static HistoricalStatsSummary empty() {
+            return new HistoricalStatsSummary(0L, 0L, 0L, 0L, 0, 0L, 0.0, 0L, new EnumMap<>(CustomerType.class));
+        }
+    }
+
     void initDatabase();
 
-    /**
-     * Tự động nạp danh sách 60 ô đỗ mẫu nếu bảng spots đang trống.
-     */
     void seedDefaultSpotsIfEmpty();
 
-    /**
-     * Đọc toàn bộ danh sách các ô đỗ từ cơ sở dữ liệu lên bộ nhớ.
-     */
     List<ParkingSpot> loadAllSpots();
 
-    /**
-     * Thêm mới một phiên gửi xe (khi xe vào bãi).
-     */
     void save(ParkingSession session);
 
-    /**
-     * Cập nhật thông tin phiên gửi xe (khi xe rời bãi: ghi nhận exitTime và fee).
-     */
+    default void save(ParkingSession session, int slotIndex) {
+        save(session);
+    }
+
     void update(ParkingSession session);
 
-    /**
-     * Tìm phiên gửi xe đang hoạt động theo mã ô đỗ.
-     */
+    default void updateActiveSession(ParkingSession session) {
+        // Mặc định no-op cho InMemory repo đơn giản trong test cũ
+    }
+
+    default void updateSpotState(ParkingSpot spot) {
+        // Mặc định no-op cho InMemory repo đơn giản
+    }
+
     Optional<ParkingSession> findActiveSessionBySpotId(String spotId);
 
-    /**
-     * Tìm phiên gửi xe đang hoạt động theo biển số xe.
-     */
+    default List<ParkingSession> findActiveSessionsBySpotId(String spotId) {
+        return findActiveSessionBySpotId(spotId).map(List::of).orElseGet(List::of);
+    }
+
     Optional<ParkingSession> findActiveSessionByLicensePlate(String licensePlate);
 
-    /**
-     * Lấy toàn bộ danh sách các phiên đang đỗ xe trong bãi (exit_time IS NULL).
-     * Dùng để khôi phục trạng thái bãi xe khi khởi động ứng dụng.
-     */
     List<ParkingSession> findAllActiveSessions();
 
-    /**
-     * Lấy lịch sử các phiên gửi xe đã hoàn thành.
-     */
     List<ParkingSession> findHistorySessions(int limit);
 
-    /**
-     * Lấy mốc thời gian vào lớn nhất trong các phiên đang đỗ (exit_time IS NULL).
-     * Dùng để khởi tạo SimClock tránh trường hợp thời gian ảo bị lùi về quá khứ khi mở lại app.
-     */
+    default long findMaxSessionId() {
+        long maxActive = findAllActiveSessions().stream().mapToLong(ParkingSession::getSessionId).max().orElse(0L);
+        long maxHist = findHistorySessions(500).stream().mapToLong(ParkingSession::getSessionId).max().orElse(0L);
+        return Math.max(maxActive, maxHist);
+    }
+
     default Optional<LocalDateTime> findMaxActiveEntryTime() {
         return findAllActiveSessions().stream()
                 .map(ParkingSession::getEntryTime)
                 .max(LocalDateTime::compareTo);
+    }
+
+    default HistoricalStatsSummary getHistoricalStatsSummary() {
+        return HistoricalStatsSummary.empty();
+    }
+
+    // --------------------------------------------------- Operational Tables (Subscriptions, Reservations, etc.)
+
+    default void seedDefaultOperationalDataIfEmpty(LocalDateTime now) {
+    }
+
+    default List<Subscription> loadAllSubscriptions() {
+        return new ArrayList<>();
+    }
+
+    default void saveSubscription(Subscription sub) {
+    }
+
+    default void updateSubscription(Subscription sub) {
+    }
+
+    default void deleteSubscription(long subId) {
+    }
+
+    default List<Reservation> loadAllReservations() {
+        return new ArrayList<>();
+    }
+
+    default void saveReservation(Reservation reservation) {
+    }
+
+    default void updateReservation(Reservation reservation) {
+    }
+
+    default List<BlacklistEntry> loadBlacklist() {
+        return new ArrayList<>();
+    }
+
+    default void addToBlacklist(BlacklistEntry entry) {
+    }
+
+    default void removeFromBlacklist(String licensePlate) {
+    }
+
+    default List<Incident> loadRecentIncidents(int limit) {
+        return new ArrayList<>();
+    }
+
+    default void saveIncident(Incident incident) {
+    }
+
+    default void updateIncident(Incident incident) {
+    }
+
+    default List<AuditLogEntry> loadRecentAuditLogs(int limit) {
+        return new ArrayList<>();
+    }
+
+    default void saveAuditLog(AuditLogEntry entry) {
     }
 }
