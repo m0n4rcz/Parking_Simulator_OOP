@@ -1,6 +1,5 @@
 package com.parking.model;
 
-import java.text.NumberFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -14,7 +13,10 @@ import java.util.Locale;
  */
 public class Receipt {
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("HH:mm:ss dd/MM/yyyy");
-    private static final NumberFormat VND = NumberFormat.getIntegerInstance(Locale.US);
+
+    private static String formatVndNumber(long amount) {
+        return String.format(Locale.US, "%,d", amount);
+    }
 
     public record LineItem(String label, long amountVnd) {}
 
@@ -76,13 +78,13 @@ public class Receipt {
         sb.append("-------------------------------------\n");
         for (LineItem item : items) {
             String sign = item.amountVnd() < 0 ? "-" : "";
-            sb.append(String.format("%-24s %s%s ₫\n",
-                    item.label(), sign, VND.format(Math.abs(item.amountVnd()))));
+            sb.append(String.format("%-26s %s%s ₫\n",
+                    item.label(), sign, formatVndNumber(Math.abs(item.amountVnd()))));
         }
         sb.append("-------------------------------------\n");
-        sb.append(String.format("THỰC THU TẠI CỔNG:       %s ₫\n", VND.format(totalPayableVnd)));
+        sb.append(String.format("THỰC THU TẠI CỔNG:         %s ₫\n", formatVndNumber(totalPayableVnd)));
         if (billedToApartmentEvVnd > 0) {
-            sb.append(String.format("Ghi sổ điện căn hộ EV:   %s ₫\n", VND.format(billedToApartmentEvVnd)));
+            sb.append(String.format("Ghi sổ điện căn hộ EV:     %s ₫\n", formatVndNumber(billedToApartmentEvVnd)));
         }
         sb.append(String.format("Thanh toán: %s\n", paymentMethod.getDisplayName()));
         sb.append("=====================================");

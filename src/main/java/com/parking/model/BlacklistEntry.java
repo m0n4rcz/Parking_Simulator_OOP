@@ -11,8 +11,18 @@ public class BlacklistEntry {
     private final LocalDateTime createdAt;
 
     public BlacklistEntry(String licensePlate, String reason, LocalDateTime createdAt) {
-        this.licensePlate = Vehicle.normalizeDisplayPlate(licensePlate);
-        this.reason = reason != null ? reason.trim() : "Vi phạm quy định bãi xe";
+        if (licensePlate == null || licensePlate.isBlank()) {
+            throw new IllegalArgumentException("Biển số Blacklist không được để trống!");
+        }
+        String normalized = Vehicle.normalizeDisplayPlate(licensePlate);
+        if (Vehicle.canonicalPlate(normalized).length() < 4) {
+            throw new IllegalArgumentException("Biển số Blacklist không hợp lệ (quá ngắn): " + licensePlate);
+        }
+        if (createdAt == null) {
+            throw new IllegalArgumentException("Thời gian thêm Blacklist không được null!");
+        }
+        this.licensePlate = normalized;
+        this.reason = (reason != null && !reason.isBlank()) ? reason.trim() : "Vi phạm quy định bãi xe";
         this.createdAt = createdAt;
     }
 

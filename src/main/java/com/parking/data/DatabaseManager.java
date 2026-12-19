@@ -30,6 +30,7 @@ public class DatabaseManager {
 
         try (Statement statement = connection.createStatement()) {
             statement.execute("PRAGMA foreign_keys = ON");
+            statement.execute("PRAGMA busy_timeout = 5000");
         } catch (SQLException e) {
             connection.close();
             throw e;

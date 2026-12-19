@@ -288,8 +288,12 @@ public class ParkingSpot {
                     "Ô đỗ cỡ %s không đủ sức chứa phương tiện %s yêu cầu cỡ %s!",
                     this.size, vehicle.getVehicleType(), vehicle.requiredSize()));
         }
-        if (status == SpotStatus.MAINTENANCE || status == SpotStatus.ECO_SHUTDOWN) {
+        if (status == SpotStatus.MAINTENANCE || status == SpotStatus.ECO_SHUTDOWN || status == SpotStatus.VIOLATION) {
             throw new IllegalStateException("Ô đỗ " + spotId + " hiện không mở đón xe (" + status.getDisplayName() + ")!");
+        }
+        if (status == SpotStatus.RESERVED && reservedForPlate != null
+                && !Vehicle.canonicalPlate(reservedForPlate).equals(vehicle.getCanonicalPlate())) {
+            throw new IllegalStateException("Ô đỗ " + spotId + " đang được đặt trước cho xe " + reservedForPlate + "!");
         }
         if (!parkedVehicles.isEmpty()) {
             boolean canShare = allowMultiSlotMoto
@@ -313,6 +317,9 @@ public class ParkingSpot {
     public void occupyWithViolation(Vehicle vehicle, String violationReason) {
         if (vehicle == null) {
             throw new IllegalArgumentException("vehicle không được null");
+        }
+        if (status == SpotStatus.MAINTENANCE || status == SpotStatus.ECO_SHUTDOWN) {
+            throw new IllegalStateException("Ô đỗ " + spotId + " đang bảo trì/tắt ECO!");
         }
         if (!parkedVehicles.isEmpty()) {
             throw new IllegalStateException("Ô đỗ " + spotId + " đã có xe!");

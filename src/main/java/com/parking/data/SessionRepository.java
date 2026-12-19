@@ -27,13 +27,31 @@ public interface SessionRepository {
             long totalEvRevenue,
             long totalPenaltyRevenue,
             long totalDiscount,
+            long noShowDepositRevenue,
             int servedCount,
             long totalDurationMinutes,
             double totalEvKwh,
             long totalGatewayFees,
+            double historicalSpanHours,
             Map<CustomerType, Long> revenueByCustomerType) {
+
+        public HistoricalStatsSummary(
+                long totalRevenue,
+                long totalEvRevenue,
+                long totalPenaltyRevenue,
+                long totalDiscount,
+                int servedCount,
+                long totalDurationMinutes,
+                double totalEvKwh,
+                long totalGatewayFees,
+                Map<CustomerType, Long> revenueByCustomerType) {
+            this(totalRevenue, totalEvRevenue, totalPenaltyRevenue, totalDiscount,
+                    0L, servedCount, totalDurationMinutes, totalEvKwh, totalGatewayFees,
+                    1.0, revenueByCustomerType);
+        }
+
         public static HistoricalStatsSummary empty() {
-            return new HistoricalStatsSummary(0L, 0L, 0L, 0L, 0, 0L, 0.0, 0L, new EnumMap<>(CustomerType.class));
+            return new HistoricalStatsSummary(0L, 0L, 0L, 0L, 0L, 0, 0L, 0.0, 0L, 1.0, new EnumMap<>(CustomerType.class));
         }
     }
 
@@ -81,6 +99,14 @@ public interface SessionRepository {
         return findAllActiveSessions().stream()
                 .map(ParkingSession::getEntryTime)
                 .max(LocalDateTime::compareTo);
+    }
+
+    /**
+     * Trả về mốc thời gian mới nhất đã lưu trong toàn hệ thống (entry_time, exit_time, paid_at, ev_full_since, reservation)
+     * để tránh SimClock bị lùi ngược thời gian sau khi khởi động lại ứng dụng.
+     */
+    default Optional<LocalDateTime> findLatestPersistedTimestamp() {
+        return findMaxActiveEntryTime();
     }
 
     default HistoricalStatsSummary getHistoricalStatsSummary() {

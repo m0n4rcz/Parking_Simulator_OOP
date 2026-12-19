@@ -16,7 +16,6 @@ import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.text.NumberFormat;
 import java.util.Locale;
 
 /**
@@ -79,8 +78,6 @@ public final class UiTheme {
     public static final Font FONT_PLATE = new Font(NUMERIC_FONT_NAME, Font.BOLD, 13);
     public static final Font FONT_LOG = new Font(UI_FONT_NAME, Font.PLAIN, 12);
 
-    private static final NumberFormat VND_FORMAT = NumberFormat.getIntegerInstance(Locale.US);
-
     private UiTheme() {
     }
 
@@ -98,7 +95,7 @@ public final class UiTheme {
     }
 
     public static String formatVnd(long amount) {
-        return VND_FORMAT.format(amount) + " ₫";
+        return String.format(Locale.US, "%,d ₫", amount);
     }
 
     public static String formatDuration(long minutes) {
