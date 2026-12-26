@@ -1,5 +1,6 @@
 package com.parking.event;
 
+import com.parking.model.HardwareConfiguration;
 import com.parking.model.Incident;
 import com.parking.model.ParkingSession;
 import com.parking.model.ParkingSpot;
@@ -34,5 +35,8 @@ public interface ParkingListener {
     }
 
     default void onReservationUpdated(Reservation reservation) {
+    }
+
+    default void onHardwareConfigChanged(HardwareConfiguration config) {
     }
 }

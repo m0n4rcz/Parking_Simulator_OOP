@@ -3,6 +3,7 @@ package com.parking.ui;
 import com.parking.event.ParkingListener;
 import com.parking.factory.VehicleFactory;
 import com.parking.model.CustomerType;
+import com.parking.model.HardwareConfiguration;
 import com.parking.model.Incident;
 import com.parking.model.OperatorRole;
 import com.parking.model.ParkingSession;
@@ -108,7 +109,9 @@ public class MainFrame extends JFrame implements ParkingListener {
     private LiveParkingCanvasPanel liveCanvasPanel;
     private FloorGridPanel floorGridPanel;
     private AnalyticsAndRoiPanel analyticsPanel;
+    private HardwareConfiguratorPanel hardwareConfigPanel;
     private OperationsHubPanel operationsHubPanel;
+    private boolean syncingTierCombo = false;
 
     // Manual Gate Controls
     private JTextField plateField;
@@ -191,6 +194,10 @@ public class MainFrame extends JFrame implements ParkingListener {
         liveCanvasPanel = new LiveParkingCanvasPanel(parkingService, simController, this::handleSpotClicked);
         floorGridPanel = new FloorGridPanel(parkingService, parkingService.getAllSpots(), this::handleSpotClicked);
         analyticsPanel = new AnalyticsAndRoiPanel(parkingService, simClock);
+        hardwareConfigPanel = new HardwareConfiguratorPanel(parkingService, simClock, () -> {
+            refreshAllUi();
+            analyticsPanel.runRoiBenchmark();
+        });
         operationsHubPanel = new OperationsHubPanel(
                 this, parkingService, simController, simClock, this::refreshAllUi,
                 () -> leftTabs.setSelectedIndex(0));
@@ -198,6 +205,7 @@ public class MainFrame extends JFrame implements ParkingListener {
         leftTabs.addTab("Mô phỏng 2D (Digital Twin)", liveCanvasPanel);
         leftTabs.addTab("Sơ đồ 60 ô (3 Tầng)", floorGridPanel);
         leftTabs.addTab("Tài chính P&L & ROI", analyticsPanel);
+        leftTabs.addTab("Thiết bị & Báo giá (B2B)", hardwareConfigPanel);
         leftTabs.addTab("Cư dân, Đặt chỗ & Sự cố", operationsHubPanel);
 
         JPanel rightColumn = buildRightColumn();
@@ -245,10 +253,13 @@ public class MainFrame extends JFrame implements ParkingListener {
         UiTheme.styleComboBox(tierCombo);
         tierCombo.setToolTipText("Gói phần cứng ảnh hưởng chi phí OPEX & khả năng phát hiện vi phạm");
         tierCombo.addActionListener(e -> {
+            if (syncingTierCombo) return;
             SensingTier t = (SensingTier) tierCombo.getSelectedItem();
             if (t != null) {
                 parkingService.setSensingTier(t);
                 analyticsPanel.refreshAnalytics();
+                analyticsPanel.runRoiBenchmark();
+                if (hardwareConfigPanel != null) hardwareConfigPanel.syncFromService();
                 appendLog(simClock.getCurrentTime(), "Chuyển cấu hình phần cứng sang " + t.getDisplayName(), UiTheme.PRIMARY);
             }
         });
@@ -1027,6 +1038,21 @@ public class MainFrame extends JFrame implements ParkingListener {
     @Override
     public void onReservationUpdated(Reservation reservation) {
         runOnEdt(() -> operationsHubPanel.refreshAll());
+    }
+
+    @Override
+    public void onHardwareConfigChanged(HardwareConfiguration config) {
+        runOnEdt(() -> {
+            if (config.getBasePreset() != null) {
+                syncingTierCombo = true;
+                tierCombo.setSelectedItem(config.getBasePreset());
+                syncingTierCombo = false;
+            }
+            if (hardwareConfigPanel != null) hardwareConfigPanel.syncFromService();
+            liveCanvasPanel.repaintCanvas();
+            analyticsPanel.refreshAnalytics();
+            analyticsPanel.runRoiBenchmark();
+        });
     }
 
     @Override

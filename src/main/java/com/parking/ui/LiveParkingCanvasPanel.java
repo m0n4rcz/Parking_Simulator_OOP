@@ -276,16 +276,26 @@ public class LiveParkingCanvasPanel extends UiTheme.RoundedPanel {
         }
 
         private void drawGatesAndHardware(Graphics2D g2) {
-            // Trụ đọc gọn (rộng 106px, kết thúc tại x=174 — không đè lên barie 186 hay đường 212!)
-            drawGateKiosk(g2, 68, 88, "LÀN 1: VÃNG LAI", "LPR + Phát vé",
+            var hw = parkingService.getHardwareConfig();
+            int lpr = hw.getQuantity(com.parking.model.HardwareDeviceType.LPR_CAMERA);
+            int rfid = hw.getQuantity(com.parking.model.HardwareDeviceType.RFID_UHF_READER);
+            int fastB = hw.getQuantity(com.parking.model.HardwareDeviceType.HIGH_SPEED_BARRIER);
+            int pof = hw.getQuantity(com.parking.model.HardwareDeviceType.PAY_ON_FOOT_KIOSK);
+
+            String entry1Sub = (lpr > 0 ? "LPR AI" : "Vé tay") + (fastB >= 1 ? " · 1.5s" : " · 6s");
+            String entry2Sub = (rfid > 0 ? "UHF 2FA" : "Thẻ tay") + (lpr >= 2 ? " + LPR" : "");
+            String exit1Sub = (pof > 0 ? "PoF" : "Thu tay") + (lpr >= 3 ? " + LPR" : "");
+
+            // Trụ đọc gọn (rộng 108px, kết thúc tại x=176 — không đè lên barie 186 hay đường 212!)
+            drawGateKiosk(g2, 68, 88, "LÀN 1: VÃNG LAI", entry1Sub,
                     simController.getEntryGuestScanFlash() > 0, new Color(0x38, 0xBD, 0xF8));
             drawBarrierArm(g2, 186, 126, 58, simController.getEntryGuestBarrier(), false);
 
-            drawGateKiosk(g2, 68, 278, "LÀN 2: CƯ DÂN/VIP", "2FA Thẻ/UHF + LPR",
+            drawGateKiosk(g2, 68, 278, "LÀN 2: CƯ DÂN/VIP", entry2Sub,
                     simController.getEntryResScanFlash() > 0, new Color(0x34, 0xD3, 0x99));
             drawBarrierArm(g2, 186, 316, 58, simController.getEntryResBarrier(), false);
 
-            drawGateKiosk(g2, 804, 88, "CỔNG RA 1", "Pay-on-Foot + LPR",
+            drawGateKiosk(g2, 804, 88, "CỔNG RA 1", exit1Sub,
                     simController.getExitScanFlash() > 0, new Color(0x60, 0xA5, 0xFA));
             drawBarrierArm(g2, 874, 126, 58, simController.getExit1Barrier(), false);
 
@@ -351,10 +361,17 @@ public class LiveParkingCanvasPanel extends UiTheme.RoundedPanel {
             g2.drawRoundRect(295, 42, 442, 20, 6, 6);
 
             g2.setFont(new Font(UiTheme.NUMERIC_FONT_NAME, Font.BOLD, 10));
-            g2.setColor(avail == 0 ? new Color(0xF8, 0x71, 0x71) : new Color(0x34, 0xD3, 0x99));
-            String ledText = String.format("LED TẦNG %d: TRỐNG %d/%d  |  ĐANG ĐỖ: %d  |  QUOTA CƯ DÂN F2: %d",
-                    activeFloor, avail, fTot, fOcc, parkingService.getResidentQuotaHold());
-            if (pulse) {
+            int rampCount = parkingService.getHardwareConfig().getQuantity(com.parking.model.HardwareDeviceType.RAMP_ZONE_SENSOR);
+            int pgsCount = parkingService.getHardwareConfig().getQuantity(com.parking.model.HardwareDeviceType.PGS_SPOT_CAMERA);
+            boolean hasFloorGuidance = rampCount >= activeFloor || pgsCount >= 20 * activeFloor;
+            g2.setColor(!hasFloorGuidance ? new Color(0xFB, 0xBF, 0x24)
+                    : (avail == 0 ? new Color(0xF8, 0x71, 0x71) : new Color(0x34, 0xD3, 0x99)));
+            String ledText = hasFloorGuidance
+                    ? String.format("LED TẦNG %d: TRỐNG %d/%d  |  ĐANG ĐỖ: %d  |  QUOTA CD F2: %d",
+                            activeFloor, avail, fTot, fOcc, parkingService.getResidentQuotaHold())
+                    : String.format("TẦNG %d: [CHƯA LẮP CẢM BIẾN RAM] · ĐẾM TAY: %d/%d Ô",
+                            activeFloor, avail, fTot);
+            if (pulse && hasFloorGuidance) {
                 ledText += entering ? "  |  [RAM +1]" : "  |  [RAM -1]";
             }
             g2.drawString(ledText, 304, 56);
@@ -387,16 +404,30 @@ public class LiveParkingCanvasPanel extends UiTheme.RoundedPanel {
                 g2.setColor(Color.WHITE);
                 g2.drawString(spot.getSpotId(), x + 5, y + 13);
 
-                String zoneTag = switch (spot.getZoneType()) {
-                    case EV_CHARGING -> "EV";
-                    case VIP_DEDICATED -> "VIP";
-                    case RESERVED_BAY -> "ĐẶT";
-                    case RESIDENT_ONLY -> "CD";
-                    case MIXED_QUOTA -> "MIX";
-                    default -> spot.getSize().name().substring(0, 1);
-                };
+                // Đèn LED PGS trên trần (chỉ hiển thị khi ô có lắp Camera PGS!)
+                if (spot.hasPgsCamera()) {
+                    Color ledColor = switch (spot.getStatus()) {
+                        case OCCUPIED, VIOLATION -> new Color(0xEF, 0x44, 0x44);
+                        case RESERVED -> new Color(0xF5, 0x9E, 0x0B);
+                        case AVAILABLE -> new Color(0x22, 0xC5, 0x5E);
+                        default -> new Color(0x94, 0xA3, 0xB8);
+                    };
+                    g2.setColor(ledColor);
+                    g2.fillOval(x + w / 2 - 3, y + 4, 6, 6);
+                }
+
+                String zoneTag = spot.hasEvCharger()
+                        ? (spot.isEvFastDcCharger() ? "DC" : "EV")
+                        : switch (spot.getZoneType()) {
+                            case EV_CHARGING -> "EV";
+                            case VIP_DEDICATED -> "VIP";
+                            case RESERVED_BAY -> "ĐẶT";
+                            case RESIDENT_ONLY -> "CD";
+                            case MIXED_QUOTA -> "MIX";
+                            default -> spot.getSize().name().substring(0, 1);
+                        };
                 g2.setFont(new Font(UiTheme.UI_FONT_NAME, Font.BOLD, 8));
-                g2.setColor(border.brighter());
+                g2.setColor(spot.isEvFastDcCharger() ? new Color(0x22, 0xD3, 0xEE) : border.brighter());
                 FontMetrics fmTag = g2.getFontMetrics();
                 g2.drawString(zoneTag, x + w - fmTag.stringWidth(zoneTag) - 5, y + 13);
 
@@ -451,6 +482,11 @@ public class LiveParkingCanvasPanel extends UiTheme.RoundedPanel {
                     } else if (spot.getStatus() == SpotStatus.VIOLATION) {
                         drawBayFooter(g2, x, y + 56, w, "[!] VI PHẠM", new Color(0xFC, 0xA5, 0xA5));
                     }
+                } else if (spot.hasEvCharger()) {
+                    drawBayCenter(g2, x, y, w, "TRỐNG", new Color(0x6E, 0xE7, 0xB7));
+                    drawBayFooter(g2, x, y + 55, w,
+                            spot.isEvFastDcCharger() ? "DC 60kW" : "AC 22kW",
+                            spot.isEvFastDcCharger() ? new Color(0x22, 0xD3, 0xEE) : new Color(0x67, 0xE8, 0xF9));
                 } else {
                     drawBayCenter(g2, x, y, w, "TRỐNG", new Color(0x6E, 0xE7, 0xB7));
                 }

@@ -25,6 +25,7 @@ target/
 *.doc
 *.pptx
 *.ppt
+*.odp
 *.xlsx
 *.xls
 
@@ -37,6 +38,7 @@ __pycache__/
 # IDE & Editor files
 .idea/
 .vscode/
+.agents/
 *.iml
 .project
 .classpath

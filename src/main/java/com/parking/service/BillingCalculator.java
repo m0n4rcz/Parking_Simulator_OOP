@@ -154,8 +154,15 @@ public class BillingCalculator {
             if (idleMins > EV_IDLE_GRACE_MINUTES) {
                 long billableIdle = idleMins - EV_IDLE_GRACE_MINUTES;
                 long idleFee = billableIdle * EV_IDLE_RATE_PER_MINUTE;
-                bill.evIdleFee = idleFee;
-                bill.receiptBuilder.addItem("Phạt Idle trụ EV (" + billableIdle + "p)", idleFee);
+                if (ctx.validMonthlySubscription()
+                        && (s.getCustomerType() == CustomerType.RESIDENT || s.getCustomerType() == CustomerType.VIP)) {
+                    // Cư dân & VIP có căn hộ: ghi sổ phạt quá giờ sạc vào hóa đơn cuối tháng, không thu tiền tại barie ra
+                    bill.billedToApartmentEv += idleFee;
+                    bill.receiptBuilder.addItem("Phạt quá giờ sạc (" + billableIdle + "p) [Ghi sổ]", 0L);
+                } else {
+                    bill.evIdleFee = idleFee;
+                    bill.receiptBuilder.addItem("Phạt Idle trụ EV (" + billableIdle + "p)", idleFee);
+                }
             }
             if (next != null) next.apply(ctx, bill);
         }
@@ -321,7 +328,16 @@ public class BillingCalculator {
                 && !ctx.exitTime().isBefore(s.getPaidAt()))
                 ? s.getPaidAt()
                 : ctx.exitTime();
-        long baseFee = ctx.baseStrategy().calculateFee(s.getEntryTime(), effectiveEnd, ctx.vehicleSize());
+        long baseFee;
+        String effectiveStrategyName;
+        if (ctx.baseStrategy() instanceof DynamicOccupancyFeeDecorator dyn) {
+            double lockedMult = s.getEntrySurgeMultiplier();
+            baseFee = dyn.calculateFeeWithMultiplier(s.getEntryTime(), effectiveEnd, ctx.vehicleSize(), lockedMult);
+            effectiveStrategyName = dyn.getStrategyName(lockedMult);
+        } else {
+            baseFee = ctx.baseStrategy().calculateFee(s.getEntryTime(), effectiveEnd, ctx.vehicleSize());
+            effectiveStrategyName = ctx.baseStrategy().getStrategyName();
+        }
         bill.baseParkingFee = baseFee;
         bill.receiptBuilder
                 .ticketCode(s.getTicketCode())
@@ -332,7 +348,7 @@ public class BillingCalculator {
                 .entryTime(s.getEntryTime())
                 .exitTime(ctx.exitTime())
                 .durationMinutes(s.getDurationMinutes(ctx.exitTime()))
-                .strategyName(ctx.baseStrategy().getStrategyName())
+                .strategyName(effectiveStrategyName)
                 .paymentMethod(ctx.paymentMethod())
                 .addItem(s.getPaidAt() != null ? "Phí gửi xe (chốt Pay-on-Foot)" : "Phí gửi xe cơ bản", baseFee);
 

@@ -1,11 +1,13 @@
 package com.parking.ui;
 
 import com.parking.factory.VehicleFactory;
+import com.parking.model.HardwareDeviceType;
 import com.parking.model.OperatorRole;
 import com.parking.model.ParkingSession;
 import com.parking.model.ParkingSpot;
 import com.parking.model.PaymentMethod;
 import com.parking.model.Receipt;
+import com.parking.model.SpotSize;
 import com.parking.model.SpotStatus;
 import com.parking.model.Subscription;
 import com.parking.model.Vehicle;
@@ -111,12 +113,37 @@ public class SpotDetailDialog extends JDialog {
             buildOccupiedSpotUi(owner, sessions);
         }
         pack();
-        setMinimumSize(new Dimension(560, sessions.isEmpty() ? 290 : 510));
+        setMinimumSize(new Dimension(560, sessions.isEmpty() ? 420 : 510));
         setLocationRelativeTo(owner);
     }
 
     private LocalDateTime now() {
         return simClock != null ? simClock.getCurrentTime() : fallbackTime;
+    }
+
+    private String formatSpotHardwareSummary(ParkingSpot s) {
+        StringBuilder sb = new StringBuilder();
+        if (s.hasEvCharger()) {
+            sb.append(s.isEvFastDcCharger() ? "Trụ sạc nhanh DC 60kW" : "Trụ sạc EV AC 22kW");
+        }
+        if (s.hasFloorLock()) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("Khóa gập (").append(s.isFloorLockRaised() ? "Đang dựng" : "Đã hạ").append(")");
+        }
+        if (s.hasPgsCamera()) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append("Camera PGS LED");
+        }
+        return sb.length() == 0 ? "Chỉ cảm biến Ram dốc / Không lắp thiết bị ô" : sb.toString();
+    }
+
+    private long estimateSpotDeviceCost(boolean ev, boolean dc, boolean lock, boolean pgs) {
+        var cfg = parkingService.getHardwareConfig();
+        long total = 0L;
+        if (ev) total += cfg.getUnitCapex(dc ? HardwareDeviceType.EV_CHARGER_DC_FAST : HardwareDeviceType.EV_CHARGER_AC);
+        if (lock) total += cfg.getUnitCapex(HardwareDeviceType.SMART_FLOOR_LOCK);
+        if (pgs) total += cfg.getUnitCapex(HardwareDeviceType.PGS_SPOT_CAMERA);
+        return total;
     }
 
     private void buildEmptySpotUi(JFrame owner) {
@@ -135,15 +162,95 @@ public class SpotDetailDialog extends JDialog {
         card.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
         addInfoRow(card, "Trạng thái:", spot.getStatus().getDisplayName());
         addInfoRow(card, "Kích cỡ ô:", spot.getSize().getDisplayName());
-        addInfoRow(card, "Thiết bị tại ô:", (spot.hasEvCharger() ? "Trụ sạc EV (RFID) " : "")
-                + (spot.hasFloorLock() ? "Khóa gập (" + (spot.isFloorLockRaised() ? "Đang dựng" : "Đã hạ") + ")" : "Cảm biến / Ram dốc"));
+        addInfoRow(card, "Thiết bị tại ô:", formatSpotHardwareSummary(spot));
         if (spot.getDedicatedPlate() != null) {
             addInfoRow(card, "Chủ sở hữu VIP:", spot.getDedicatedPlate());
         }
         if (spot.getReservedForPlate() != null) {
             addInfoRow(card, "Đang giữ chỗ cho:", spot.getReservedForPlate());
         }
-        root.add(card, BorderLayout.CENTER);
+
+        // Khối lắp/gỡ thiết bị trực tiếp tại ô (tính năng B2B Configurator)
+        UiTheme.RoundedPanel hwCard = new UiTheme.RoundedPanel(10, UiTheme.BG_SUBTLE, UiTheme.BORDER_DEFAULT);
+        hwCard.setLayout(new BorderLayout(0, 6));
+        hwCard.setBorder(BorderFactory.createEmptyBorder(10, 14, 10, 14));
+        JLabel hwTitle = new JLabel("Lắp / Gỡ thiết bị tại ô " + spot.getSpotId() + " (Đồng bộ SQLite & BOM)");
+        hwTitle.setFont(UiTheme.FONT_BODY_BOLD);
+        hwTitle.setForeground(UiTheme.PRIMARY);
+        hwCard.add(hwTitle, BorderLayout.NORTH);
+
+        JPanel checks = new JPanel(new GridLayout(2, 2, 8, 4));
+        checks.setOpaque(false);
+        JCheckBox evChk = new JCheckBox("Trụ sạc EV (AC 22kW)", spot.hasEvCharger());
+        JCheckBox dcChk = new JCheckBox("Sạc nhanh DC 60kW", spot.isEvFastDcCharger());
+        JCheckBox lockChk = new JCheckBox("Khóa gập mặt đất", spot.hasFloorLock());
+        JCheckBox pgsChk = new JCheckBox("Camera PGS + LED", spot.hasPgsCamera());
+        for (JCheckBox cb : new JCheckBox[]{evChk, dcChk, lockChk, pgsChk}) {
+            cb.setOpaque(false);
+            cb.setFont(UiTheme.FONT_CAPTION);
+        }
+        boolean allowDc = spot.getSize() != SpotSize.SMALL;
+        dcChk.setEnabled(allowDc && evChk.isSelected());
+        if (!allowDc) {
+            dcChk.setToolTipText("Sạc nhanh DC 60kW chỉ lắp cho ô Ô tô/Xe lớn (MEDIUM/LARGE)");
+        }
+        evChk.addActionListener(e -> {
+            if (!evChk.isSelected()) dcChk.setSelected(false);
+            dcChk.setEnabled(allowDc && evChk.isSelected());
+        });
+        checks.add(evChk);
+        checks.add(dcChk);
+        checks.add(lockChk);
+        checks.add(pgsChk);
+        hwCard.add(checks, BorderLayout.CENTER);
+
+        JPanel hwFooter = new JPanel(new BorderLayout(8, 0));
+        hwFooter.setOpaque(false);
+        JLabel capexDiffLbl = new JLabel("Thay đổi chi phí ô: 0 ₫");
+        capexDiffLbl.setFont(UiTheme.FONT_CAPTION);
+        capexDiffLbl.setForeground(UiTheme.TEXT_SECONDARY);
+        long oldCost = estimateSpotDeviceCost(spot.hasEvCharger(), spot.isEvFastDcCharger(), spot.hasFloorLock(), spot.hasPgsCamera());
+        Runnable updateDiff = () -> {
+            long nextCost = estimateSpotDeviceCost(evChk.isSelected(), dcChk.isSelected(), lockChk.isSelected(), pgsChk.isSelected());
+            long diff = nextCost - oldCost;
+            capexDiffLbl.setText(String.format("Chênh lệch CAPEX ô: %s%s", diff > 0 ? "+" : "", UiTheme.formatVnd(diff)));
+            capexDiffLbl.setForeground(diff > 0 ? UiTheme.WARNING_HOVER : (diff < 0 ? UiTheme.SUCCESS : UiTheme.TEXT_SECONDARY));
+        };
+        evChk.addActionListener(e -> updateDiff.run());
+        dcChk.addActionListener(e -> updateDiff.run());
+        lockChk.addActionListener(e -> updateDiff.run());
+        pgsChk.addActionListener(e -> updateDiff.run());
+
+        UiTheme.ActionButton saveHwBtn = new UiTheme.ActionButton(
+                "Lưu thiết bị ô", UiTheme.PRIMARY, UiTheme.PRIMARY_HOVER, Color.WHITE, UiTheme.PRIMARY);
+        saveHwBtn.setMargin(new java.awt.Insets(4, 10, 4, 10));
+        saveHwBtn.addActionListener(e -> {
+            try {
+                parkingService.configureSpotHardware(
+                        spot.getSpotId(),
+                        evChk.isSelected(),
+                        dcChk.isSelected(),
+                        lockChk.isSelected(),
+                        pgsChk.isSelected(),
+                        now());
+                if (onChanged != null) onChanged.run();
+                JOptionPane.showMessageDialog(owner,
+                        "Đã cập nhật thiết bị ô " + spot.getSpotId() + " và đồng bộ bảng BOM/ROI!",
+                        "Thành công", JOptionPane.INFORMATION_MESSAGE);
+                dispose();
+            } catch (RuntimeException ex) {
+                JOptionPane.showMessageDialog(owner, ex.getMessage(), "Không thể cập nhật thiết bị", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        hwFooter.add(capexDiffLbl, BorderLayout.CENTER);
+        hwFooter.add(saveHwBtn, BorderLayout.EAST);
+        hwCard.add(hwFooter, BorderLayout.SOUTH);
+
+        JPanel centerStack = new JPanel(new BorderLayout(0, 10));
+        centerStack.setOpaque(false);
+        centerStack.add(card, BorderLayout.NORTH);
+        centerStack.add(hwCard, BorderLayout.CENTER);
+        root.add(centerStack, BorderLayout.CENTER);
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         actions.setOpaque(false);

@@ -7,7 +7,7 @@ public enum SpotZoneType {
     STANDARD("Thường (Vãng lai)", false, false),
     EV_CHARGING("Trạm sạc EV", false, true),
     RESERVED_BAY("Đặt chỗ trước", true, false),
-    MIXED_QUOTA("Hỗn hợp (Quota Cư dân)", false, false),
+    MIXED_QUOTA("Ô dùng chung (ưu tiên cư dân)", false, false),
     VIP_DEDICATED("VIP Cố định 24/7", true, false),
     RESIDENT_ONLY("Riêng Cư dân", false, false);
 

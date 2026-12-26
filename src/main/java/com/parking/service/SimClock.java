@@ -29,6 +29,12 @@ public class SimClock {
         return currentVirtualTime;
     }
 
+    public synchronized void setCurrentTime(LocalDateTime newTime) {
+        if (newTime != null) {
+            this.currentVirtualTime = newTime;
+        }
+    }
+
     /**
      * Dịch chuyển đồng hồ tiến tới một số phút ảo.
      *

@@ -1,5 +1,6 @@
 package com.parking.economics;
 
+import com.parking.model.HardwareConfiguration;
 import com.parking.model.SensingTier;
 import com.parking.model.Subscription;
 import com.parking.service.Stats;
@@ -49,11 +50,64 @@ public class FinancialAnalyzer {
 
     public PnLSnapshot computeSnapshot(Stats stats,
                                        List<Subscription> subscriptions,
+                                       HardwareConfiguration config,
+                                       double simulatedHours,
+                                       int activeFloorsCount,
+                                       boolean floor3EcoMode,
+                                       LocalDateTime referenceTime) {
+        if (config == null) {
+            return computeSnapshot(stats, subscriptions, SensingTier.HYBRID_SMART, simulatedHours,
+                    activeFloorsCount, floor3EcoMode, referenceTime);
+        }
+        int totalSpots = Math.max(1, stats.getTotalSpots());
+        int totalFloors = Math.max(1, activeFloorsCount + (floor3EcoMode ? 1 : 0));
+        HardwareConfiguration.DerivedCapabilities caps = config.computeCapabilities(totalSpots, totalFloors, 2, 2);
+
+        return computeSnapshotCore(
+                stats,
+                subscriptions,
+                caps.requiredManualStaffPerShift(),
+                caps.monthlyMaintenanceVnd(),
+                caps.revenueLeakageRate(),
+                caps.ecoFloorCount() > 0,
+                simulatedHours,
+                activeFloorsCount,
+                floor3EcoMode,
+                referenceTime
+        );
+    }
+
+    public PnLSnapshot computeSnapshot(Stats stats,
+                                       List<Subscription> subscriptions,
                                        SensingTier sensingTier,
                                        double simulatedHours,
                                        int activeFloorsCount,
                                        boolean floor3EcoMode,
                                        LocalDateTime referenceTime) {
+        return computeSnapshotCore(
+                stats,
+                subscriptions,
+                sensingTier.getRequiredManualStaffPerShift(),
+                sensingTier.getMonthlyMaintenanceVnd(),
+                sensingTier.getRevenueLeakageRate(),
+                true,
+                simulatedHours,
+                activeFloorsCount,
+                floor3EcoMode,
+                referenceTime
+        );
+    }
+
+    private PnLSnapshot computeSnapshotCore(Stats stats,
+                                            List<Subscription> subscriptions,
+                                            int staffPerShift,
+                                            long monthlyHardwareMaint,
+                                            double leakageRate,
+                                            boolean hasEcoController,
+                                            double simulatedHours,
+                                            int activeFloorsCount,
+                                            boolean floor3EcoMode,
+                                            LocalDateTime referenceTime) {
         LocalDateTime now = referenceTime != null ? referenceTime : LocalDateTime.now();
         double effectiveHours = Math.max(1.0, simulatedHours);
         double daysFraction = effectiveHours / 24.0;
@@ -78,19 +132,25 @@ public class FinancialAnalyzer {
         long totalGross = sessionAndNoShowTotal + proratedSub + residentMonthlyEvBilled;
 
         // OPEX
-        long staffing = Math.round(sensingTier.getRequiredManualStaffPerShift() * STAFF_HOURLY_WAGE_VND * effectiveHours);
+        int spots = Math.max(1, stats.getTotalSpots());
+        int totalFloors = Math.max(1, activeFloorsCount + (floor3EcoMode ? 1 : 0));
+        double floorElecScale = Math.max(0.5, (spots / (double) totalFloors) / 20.0);
+        long staffing = Math.round(staffPerShift * STAFF_HOURLY_WAGE_VND * effectiveHours);
         int openFloors = Math.max(1, activeFloorsCount);
-        long floorElec = Math.round(openFloors * FLOOR_ELECTRICITY_PER_HOUR_VND * effectiveHours);
-        long ecoSaved = floor3EcoMode ? Math.round(FLOOR_ELECTRICITY_PER_HOUR_VND * effectiveHours) : 0L;
+        long floorElec = Math.round(openFloors * FLOOR_ELECTRICITY_PER_HOUR_VND * floorElecScale * effectiveHours);
+        double ecoFactor = hasEcoController ? 1.0 : 0.65;
+        long ecoSaved = floor3EcoMode ? Math.round(FLOOR_ELECTRICITY_PER_HOUR_VND * floorElecScale * effectiveHours * ecoFactor) : 0L;
+        if (floor3EcoMode && !hasEcoController) {
+            floorElec += Math.round(FLOOR_ELECTRICITY_PER_HOUR_VND * floorElecScale * effectiveHours * 0.35);
+        }
         long evCogs = Math.round(stats.getTotalEvKwh() * EV_ELECTRICITY_COGS_PER_KWH_VND);
-        long hwMaint = Math.round(sensingTier.getMonthlyMaintenanceVnd() * monthFraction);
+        long hwMaint = Math.round(monthlyHardwareMaint * monthFraction);
         long gateway = stats.getTotalGatewayFees();
-        long leakage = Math.round(transientParking * sensingTier.getRevenueLeakageRate());
+        long leakage = Math.round(transientParking * leakageRate);
 
         long totalOpex = staffing + floorElec + evCogs + hwMaint + gateway;
         long netProfit = totalGross - totalOpex - leakage;
         double margin = totalGross > 0 ? (netProfit * 100.0) / totalGross : 0.0;
-        int spots = Math.max(1, stats.getTotalSpots());
         long revPasDaily = Math.round((totalGross / Math.max(0.05, daysFraction)) / spots);
 
         return new PnLSnapshot(

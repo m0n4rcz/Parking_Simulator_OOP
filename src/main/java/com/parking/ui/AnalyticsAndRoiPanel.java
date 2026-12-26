@@ -1,8 +1,10 @@
 package com.parking.ui;
 
 import com.parking.economics.FinancialAnalyzer;
+import com.parking.economics.ProposalReportExporter;
 import com.parking.economics.WhatIfRoiSimulator;
 import com.parking.model.CustomerType;
+import com.parking.model.HardwareConfiguration;
 import com.parking.model.Subscription;
 import com.parking.service.ParkingService;
 import com.parking.service.SimClock;
@@ -11,13 +13,18 @@ import com.parking.service.Stats;
 import javax.swing.BorderFactory;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSpinner;
 import javax.swing.JTable;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
+import java.io.File;
+import java.io.IOException;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -58,6 +65,8 @@ public class AnalyticsAndRoiPanel extends UiTheme.RoundedPanel {
     private final JCheckBox ecoCheck;
     private final JCheckBox multiSlotCheck;
     private final DefaultTableModel roiTableModel;
+    private List<WhatIfRoiSimulator.ConfigRoiResult> latestComparisons = List.of();
+    private WhatIfRoiSimulator.SimulationParameters latestParams;
 
     public AnalyticsAndRoiPanel(ParkingService parkingService) {
         this(parkingService, null);
@@ -127,6 +136,18 @@ public class AnalyticsAndRoiPanel extends UiTheme.RoundedPanel {
         runRoiBtn.addActionListener(e -> runRoiBenchmark());
         row1.add(runRoiBtn);
 
+        UiTheme.ActionButton csvBomBtn = new UiTheme.ActionButton(
+                "Xuất BOM CSV", UiTheme.BG_SURFACE, UiTheme.BORDER_LIGHT, UiTheme.TEXT_PRIMARY, UiTheme.BORDER_DEFAULT);
+        csvBomBtn.setMargin(new java.awt.Insets(4, 8, 4, 8));
+        csvBomBtn.addActionListener(e -> exportBomCsvInteractive());
+        row1.add(csvBomBtn);
+
+        UiTheme.ActionButton htmlPropBtn = new UiTheme.ActionButton(
+                "Xuất Proposal", UiTheme.SUCCESS, UiTheme.SUCCESS_HOVER, Color.WHITE, UiTheme.SUCCESS);
+        htmlPropBtn.setMargin(new java.awt.Insets(4, 8, 4, 8));
+        htmlPropBtn.addActionListener(e -> exportProposalInteractive());
+        row1.add(htmlPropBtn);
+
         JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         row2.setOpaque(false);
         row2.add(new JLabel("Quota Cư dân (%):"));
@@ -145,7 +166,7 @@ public class AnalyticsAndRoiPanel extends UiTheme.RoundedPanel {
         roiControlsWrap.add(row2);
         roiCard.add(roiControlsWrap, BorderLayout.NORTH);
 
-        String[] cols = {"Gói Phần cứng", "CAPEX", "Doanh thu/Th", "OPEX/Th", "Thất thoát", "Lãi ròng/Th", "ROI/Năm", "Hoàn vốn", "Đánh giá"};
+        String[] cols = {"Phương án", "CAPEX", "DT/Th", "OPEX/Th", "Thất thoát", "Lãi ròng/Th", "ROI/Năm", "Hoàn vốn", "Chờ/Bỏ hàng", "Đánh giá"};
         roiTableModel = new DefaultTableModel(cols, 0) {
             @Override
             public boolean isCellEditable(int row, int col) {
@@ -185,10 +206,11 @@ public class AnalyticsAndRoiPanel extends UiTheme.RoundedPanel {
     }
 
     public void refreshAnalytics() {
+        HardwareConfiguration hwCfg = parkingService.getHardwareConfig();
         FinancialAnalyzer.PnLSnapshot pnl = financialAnalyzer.computeSnapshot(
                 parkingService.getStats(),
                 parkingService.getAllSubscriptions(),
-                parkingService.getSensingTier(),
+                hwCfg,
                 parkingService.getSimulatedHoursElapsed(),
                 parkingService.getActiveFloorsCount(),
                 parkingService.isFloor3EcoMode(),
@@ -203,7 +225,7 @@ public class AnalyticsAndRoiPanel extends UiTheme.RoundedPanel {
 
         opexDetailLbl.setText(String.format(
                 "<html>OPEX (%s · %.1fh ảo): Nhân sự <b>%s</b> | Điện hầm <b>%s</b> (ECO tiết kiệm %s) | Giá vốn EV <b>%s</b> | Bảo trì %s | Thất thoát ước tính %s</html>",
-                parkingService.getSensingTier().getDisplayName(),
+                hwCfg.getConfigName(),
                 parkingService.getSimulatedHoursElapsed(),
                 UiTheme.formatVnd(pnl.staffingCost()),
                 UiTheme.formatVnd(pnl.floorElectricityCost()),
@@ -217,7 +239,7 @@ public class AnalyticsAndRoiPanel extends UiTheme.RoundedPanel {
         revenueChart.repaint();
     }
 
-    private void runRoiBenchmark() {
+    public void runRoiBenchmark() {
         WhatIfRoiSimulator.TrafficScenario sc = (WhatIfRoiSimulator.TrafficScenario) scenarioCombo.getSelectedItem();
         int quota = (Integer) quotaSpinner.getValue();
         java.time.LocalDateTime now = currentTime();
@@ -225,22 +247,74 @@ public class AnalyticsAndRoiPanel extends UiTheme.RoundedPanel {
                 .filter(s -> s.isValidAt(now)).mapToLong(Subscription::getMonthlyFee).sum();
         if (subMonthly == 0) subMonthly = 25_000_000L;
 
-        List<WhatIfRoiSimulator.TierRoiResult> results = roiSimulator.runComparison(
-                sc, quota, ecoCheck.isSelected(), multiSlotCheck.isSelected(), subMonthly);
+        latestParams = new WhatIfRoiSimulator.SimulationParameters(
+                sc != null ? sc : WhatIfRoiSimulator.TrafficScenario.OFFICE_WEEKDAY,
+                Math.max(20, parkingService.getAllSpots().size()),
+                3, 2, 2, quota, 28,
+                ecoCheck.isSelected(), multiSlotCheck.isSelected(), subMonthly,
+                20_000L, 5_000L, 4_500L, 2_850L, 35_000L, 18_000L, 12
+        );
+
+        HardwareConfiguration currentCfg = parkingService.getHardwareConfig();
+        latestComparisons = roiSimulator.compareCustomAgainstPresets(currentCfg, latestParams);
 
         roiTableModel.setRowCount(0);
-        for (WhatIfRoiSimulator.TierRoiResult r : results) {
+        for (WhatIfRoiSimulator.ConfigRoiResult r : latestComparisons) {
+            String name = r.isCustom() ? "★ " + r.configName() : r.configName();
+            String badge = r.recommended() ? "★ TỐI ƯU NHẤT"
+                    : (r.isCustom() ? "BOM hiện tại" : (r.violationsCaughtPerDay() + " vp/ng"));
             roiTableModel.addRow(new Object[]{
-                    r.tier().getDisplayName(),
+                    name,
                     formatMillion(r.capexVnd()),
                     formatMillion(r.monthlyGrossRevenueVnd()),
                     formatMillion(r.monthlyOpexVnd()),
                     formatMillion(r.monthlyLeakageVnd()),
                     formatMillion(r.monthlyNetProfitVnd()),
                     String.format("%.1f%%", r.annualRoiPct()),
-                    r.paybackMonths() >= 999 ? "N/A" : String.format("%.1f tháng", r.paybackMonths()),
-                    r.recommended() ? "★ TỐI ƯU NHẤT" : (r.violationsCaughtPerDay() + " vi phạm/ngày")
+                    r.paybackMonths() >= 999 ? "N/A" : String.format("%.1f th", r.paybackMonths()),
+                    String.format("%.1fs / %d", r.avgEntryWaitSeconds(), r.balkedAtGatePerDay()),
+                    badge
             });
+        }
+    }
+
+    private void exportBomCsvInteractive() {
+        if (latestComparisons.isEmpty()) runRoiBenchmark();
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Xuất Bảng BOM & ROI (CSV Excel)");
+        chooser.setSelectedFile(new File("Smart_Parking_BOM_ROI.csv"));
+        chooser.setFileFilter(new FileNameExtensionFilter("CSV File (*.csv)", "csv"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File file = chooser.getSelectedFile();
+        if (!file.getName().toLowerCase().endsWith(".csv")) {
+            file = new File(file.getParentFile(), file.getName() + ".csv");
+        }
+        try {
+            ProposalReportExporter.exportBomAndRoiCsv(file, parkingService.getHardwareConfig(), latestComparisons);
+            JOptionPane.showMessageDialog(this, "Đã xuất BOM & ROI CSV:\n" + file.getAbsolutePath(),
+                    "Thành công", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(this, "Lỗi ghi file: " + ex.getMessage(), "Lỗi", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void exportProposalInteractive() {
+        if (latestComparisons.isEmpty() || latestParams == null) runRoiBenchmark();
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Xuất Báo cáo Đề xuất Đầu tư (HTML in PDF)");
+        chooser.setSelectedFile(new File("Smart_Parking_Proposal.html"));
+        chooser.setFileFilter(new FileNameExtensionFilter("HTML Report (*.html)", "html"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File file = chooser.getSelectedFile();
+        if (!file.getName().toLowerCase().endsWith(".html")) {
+            file = new File(file.getParentFile(), file.getName() + ".html");
+        }
+        try {
+            ProposalReportExporter.exportProposalHtml(file, parkingService.getHardwareConfig(), latestParams, latestComparisons, List.of());
+            JOptionPane.showMessageDialog(this, "Đã xuất Proposal HTML:\n" + file.getAbsolutePath(),
+                    "Thành công", JOptionPane.INFORMATION_MESSAGE);
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(this, "Lỗi ghi file: " + ex.getMessage(), "Lỗi", JOptionPane.ERROR_MESSAGE);
         }
     }
 

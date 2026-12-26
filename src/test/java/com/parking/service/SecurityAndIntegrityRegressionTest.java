@@ -137,7 +137,7 @@ class SecurityAndIntegrityRegressionTest {
     // --------------------------------------------------- 3. Stolen Resident Card 2FA & Symmetric Anti-Passback
 
     @Test
-    @DisplayName("Bảo mật 2FA & Anti-Passback: Chặn xe lạ dùng trộm thẻ cư dân (chống DoS) và Anti-Passback đối xứng Rank 2 -> Rank 1")
+    @DisplayName("Bảo mật 2FA & Chống trùng thẻ: Chặn xe lạ dùng trộm thẻ, cho phép 2 xe khác thẻ của cùng hộ gia đình")
     void blocksStolenResidentCardAndEnforcesSymmetricAntiPassback() {
         // 1. Xe lạ quẹt thẻ RES-A1205-1 của cư dân -> bị chặn 2FA_FAIL ngay lập tức
         ParkingService.CheckInOutcome stolen = service.checkInDetailed(new ParkingService.CheckInRequest(
@@ -145,22 +145,28 @@ class SecurityAndIntegrityRegressionTest {
         assertFalse(stolen.success());
         assertEquals("2FA_FAIL", stolen.gateActionTag());
 
-        // 2. Anti-Passback đối xứng: Xe 2 (rank=2) của căn hộ A-1205 vào TRƯỚC -> được vé tháng RESIDENT
+        // 2. Xe 2 (thẻ riêng RES-A1205-2) của căn hộ A-1205 vào TRƯỚC -> được vé tháng RESIDENT
         ParkingService.CheckInOutcome car2First = service.checkInDetailed(new ParkingService.CheckInRequest(
                 new Car("30F-120.52"), baseTime.plusMinutes(2), "RES-A1205-2", null, null, false, true));
         assertTrue(car2First.success());
         assertEquals(CustomerType.RESIDENT, car2First.session().getCustomerType());
 
-        // Xe 1 (rank=1) cùng căn hộ A-1205 vào SAU -> PHẢI bị Anti-Passback hạ xuống TRANSIENT!
+        // Xe 1 (thẻ riêng RES-A1205-1) cùng căn hộ A-1205 vào SAU -> vẫn được nhận diện là RESIDENT hợp lệ!
         ParkingService.CheckInOutcome car1Second = service.checkInDetailed(new ParkingService.CheckInRequest(
                 new Car("30A-120.51"), baseTime.plusMinutes(5), "RES-A1205-1", null, null, false, true));
         assertTrue(car1Second.success());
-        assertEquals(CustomerType.TRANSIENT, car1Second.session().getCustomerType());
-        assertTrue(service.getRecentIncidents().stream().anyMatch(i -> "ANTI_PASSBACK".equals(i.getType())));
+        assertEquals(CustomerType.RESIDENT, car1Second.session().getCustomerType());
+        assertEquals(PaymentMethod.MONTHLY_PASS, car1Second.session().getPaymentMethod());
 
-        // Khi xe 1 (bị hạ xuống TRANSIENT) ra cổng không truyền PaymentMethod -> không bị gán nhầm MONTHLY_PASS và phải trả phí!
+        // 3. Cư dân quên thẻ -> chuyển sang TRANSIENT, khi ra cổng không bị gán nhầm MONTHLY_PASS và phải trả phí!
+        service.checkOut("30A-120.51", baseTime.plusMinutes(10));
+        ParkingService.CheckInOutcome forgotCard = service.checkInDetailed(new ParkingService.CheckInRequest(
+                new Car("30A-120.51"), baseTime.plusMinutes(15), "", null, null, false, true));
+        assertTrue(forgotCard.success());
+        assertEquals(CustomerType.TRANSIENT, forgotCard.session().getCustomerType());
+
         ParkingService.CheckOutOutcome out1 = service.checkOutDetailed(new ParkingService.CheckOutRequest(
-                "30A-120.51", baseTime.plusHours(2), null, null, false,
+                "30A-120.51", baseTime.plusHours(2).plusMinutes(15), null, null, false,
                 null, false, OperatorRole.OPERATOR, null));
         assertTrue(out1.success());
         assertEquals(PaymentMethod.CASH, out1.session().getPaymentMethod());

@@ -167,4 +167,17 @@ public interface SessionRepository {
 
     default void saveAuditLog(AuditLogEntry entry) {
     }
+
+    default Map<String, String> loadHardwareConfigProperties() {
+        return Map.of();
+    }
+
+    default void saveHardwareConfigProperties(Map<String, String> props) {
+    }
+
+    default void resetForCleanDemo(LocalDateTime now) {
+    }
+
+    default void replaceGarageSpots(List<ParkingSpot> newSpots) {
+    }
 }

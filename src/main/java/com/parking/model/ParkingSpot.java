@@ -21,8 +21,10 @@ public class ParkingSpot {
     private final SpotSize size;
     private SpotZoneType zoneType;
     private SpotStatus status;
-    private final boolean hasFloorLock;
-    private final boolean hasEvCharger;
+    private boolean hasFloorLock;
+    private boolean hasEvCharger;
+    private boolean evFastDcCharger;
+    private boolean hasPgsCamera;
     private boolean floorLockRaised;
     private boolean evChargerActive;
     private String dedicatedPlate;
@@ -31,7 +33,7 @@ public class ParkingSpot {
     private final List<Vehicle> parkedVehicles = new ArrayList<>();
 
     public ParkingSpot(String spotId, int floor, SpotSize size) {
-        this(spotId, floor, size, SpotZoneType.STANDARD, false, false, null);
+        this(spotId, floor, size, SpotZoneType.STANDARD, false, false, null, floor == 1, false);
     }
 
     public ParkingSpot(String spotId,
@@ -41,6 +43,18 @@ public class ParkingSpot {
                        boolean hasFloorLock,
                        boolean hasEvCharger,
                        String dedicatedPlate) {
+        this(spotId, floor, size, zoneType, hasFloorLock, hasEvCharger, dedicatedPlate, floor == 1, false);
+    }
+
+    public ParkingSpot(String spotId,
+                       int floor,
+                       SpotSize size,
+                       SpotZoneType zoneType,
+                       boolean hasFloorLock,
+                       boolean hasEvCharger,
+                       String dedicatedPlate,
+                       boolean hasPgsCamera,
+                       boolean evFastDcCharger) {
         if (spotId == null || spotId.trim().isEmpty()) {
             throw new IllegalArgumentException("Mã ô đỗ không được để trống!");
         }
@@ -56,6 +70,8 @@ public class ParkingSpot {
         this.zoneType = zoneType != null ? zoneType : SpotZoneType.STANDARD;
         this.hasFloorLock = hasFloorLock;
         this.hasEvCharger = hasEvCharger;
+        this.evFastDcCharger = hasEvCharger && evFastDcCharger;
+        this.hasPgsCamera = hasPgsCamera;
         this.dedicatedPlate = (dedicatedPlate != null && !dedicatedPlate.isBlank())
                 ? Vehicle.normalizeDisplayPlate(dedicatedPlate)
                 : null;
@@ -94,8 +110,37 @@ public class ParkingSpot {
         return hasFloorLock;
     }
 
+    public void setHasFloorLock(boolean hasFloorLock) {
+        this.hasFloorLock = hasFloorLock;
+        this.floorLockRaised = hasFloorLock && !isOccupied();
+    }
+
     public boolean hasEvCharger() {
         return hasEvCharger;
+    }
+
+    public void setHasEvCharger(boolean hasEvCharger) {
+        this.hasEvCharger = hasEvCharger;
+        if (!hasEvCharger) {
+            this.evChargerActive = false;
+            this.evFastDcCharger = false;
+        }
+    }
+
+    public boolean isEvFastDcCharger() {
+        return hasEvCharger && evFastDcCharger;
+    }
+
+    public void setEvFastDcCharger(boolean evFastDcCharger) {
+        this.evFastDcCharger = this.hasEvCharger && evFastDcCharger;
+    }
+
+    public boolean hasPgsCamera() {
+        return hasPgsCamera;
+    }
+
+    public void setHasPgsCamera(boolean hasPgsCamera) {
+        this.hasPgsCamera = hasPgsCamera;
     }
 
     public boolean isFloorLockRaised() {
@@ -330,6 +375,17 @@ public class ParkingSpot {
         if (hasFloorLock) {
             this.floorLockRaised = false;
         }
+    }
+
+    /**
+     * Đánh dấu ô đang có xe sang trạng thái đỗ sai (dùng khi nhân viên kiểm tra thủ công).
+     */
+    public void markViolation(String violationReason) {
+        if (parkedVehicles.isEmpty()) {
+            throw new IllegalStateException("Ô đỗ " + spotId + " chưa có xe để ghi nhận đỗ sai.");
+        }
+        this.violationNote = violationReason;
+        this.status = SpotStatus.VIOLATION;
     }
 
     /**

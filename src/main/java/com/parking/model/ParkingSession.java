@@ -51,6 +51,7 @@ public class ParkingSession {
     private long penaltyFee;
     private long discountFee;
     private String feeStrategyName;
+    private double entrySurgeMultiplier = 1.0;
     private PaymentMethod paymentMethod = PaymentMethod.CASH;
     private String feeBreakdown;
 
@@ -193,6 +194,11 @@ public class ParkingSession {
 
     public String getFeeStrategyName() { return feeStrategyName; }
     public void setFeeStrategyName(String feeStrategyName) { this.feeStrategyName = feeStrategyName; }
+
+    public double getEntrySurgeMultiplier() { return entrySurgeMultiplier; }
+    public void setEntrySurgeMultiplier(double entrySurgeMultiplier) {
+        this.entrySurgeMultiplier = entrySurgeMultiplier >= 0.5 ? entrySurgeMultiplier : 1.0;
+    }
 
     public PaymentMethod getPaymentMethod() { return paymentMethod; }
     public void setPaymentMethod(PaymentMethod paymentMethod) {

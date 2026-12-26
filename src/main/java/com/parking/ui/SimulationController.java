@@ -319,7 +319,7 @@ public class SimulationController {
             ParkingSession session = parkingService.findSessionForQuery(plate);
             if (session != null && !isVehicleAlreadyAnimated(plate)) {
                 if (session.getCustomerType() == CustomerType.TRANSIENT && session.getPaidAt() == null
-                        && random.nextDouble() < 0.35) {
+                        && random.nextDouble() < parkingService.getHardwareCapabilities().payOnFootAdoptionRate()) {
                     try {
                         parkingService.payOnFoot(plate, PaymentMethod.QR_TRANSFER,
                                 random.nextDouble() < 0.25 ? "MALL2H" : null, now);
@@ -421,10 +421,11 @@ public class SimulationController {
     // --------------------------------------------------------- 30 FPS Animation with Headway Queue Control
 
     private void onAnimFrame() {
-        entryGuestBarrier = Math.max(0.0, entryGuestBarrier - 0.035);
-        entryResBarrier = Math.max(0.0, entryResBarrier - 0.035);
-        exit1Barrier = Math.max(0.0, exit1Barrier - 0.035);
-        exit2Barrier = Math.max(0.0, exit2Barrier - 0.035);
+        double closeStep = 0.030 * parkingService.getHardwareCapabilities().barrierSpeedMultiplier();
+        entryGuestBarrier = Math.max(0.0, entryGuestBarrier - closeStep);
+        entryResBarrier = Math.max(0.0, entryResBarrier - closeStep);
+        exit1Barrier = Math.max(0.0, exit1Barrier - closeStep);
+        exit2Barrier = Math.max(0.0, exit2Barrier - closeStep);
         if (entryGuestScanFlash > 0) entryGuestScanFlash--;
         if (entryResScanFlash > 0) entryResScanFlash--;
         if (exitScanFlash > 0) exitScanFlash--;
@@ -487,7 +488,9 @@ public class SimulationController {
         switch (e.getPhase()) {
             case APPROACHING_ENTRY -> {
                 e.setPhase(SimVehicleEntity.Phase.AT_ENTRY_SCAN);
-                e.setPauseFramesRemaining(Math.max(10, 20 / Math.max(1, speedFactor)));
+                double entrySec = parkingService.getHardwareCapabilities().entryGateServiceSeconds();
+                int pause = (int) Math.round(entrySec * 3.2);
+                e.setPauseFramesRemaining(Math.max(8, pause / Math.max(1, speedFactor)));
                 if (e.isUseResidentLane()) {
                     entryResScanFlash = 24;
                     e.setActionBubble("[2FA] Quẹt " + (e.getCardId() != null ? e.getCardId() : "THẺ") + " + LPR", false);
@@ -577,7 +580,9 @@ public class SimulationController {
 
             case DRIVING_TO_EXIT -> {
                 e.setPhase(SimVehicleEntity.Phase.AT_EXIT_SCAN);
-                e.setPauseFramesRemaining(Math.max(10, 20 / Math.max(1, speedFactor)));
+                double exitSec = parkingService.getHardwareCapabilities().exitGateServiceSeconds();
+                int pause = (int) Math.round(exitSec * 3.0);
+                e.setPauseFramesRemaining(Math.max(8, pause / Math.max(1, speedFactor)));
                 exitScanFlash = 24;
                 e.setActionBubble(e.isUseResidentLane() ? "[2FA] Ra + Check Lock" : "[LPR] Kiểm tra & Thu phí", false);
             }

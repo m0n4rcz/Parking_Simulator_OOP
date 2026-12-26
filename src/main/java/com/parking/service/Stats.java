@@ -228,6 +228,14 @@ public class Stats implements ParkingListener {
 
     public synchronized double getOccupancyRate() { return occupancyRate; }
 
+    public synchronized void resetLiveCountersAfterDemoReset() {
+        this.rejectedCount = 0;
+        this.balkedQueueCount = 0;
+        this.incidentCount = 0;
+        this.estimatedLostRevenue = 0L;
+        this.occupancyTrend.clear();
+    }
+
     public synchronized List<OccupancyPoint> getOccupancyTrend() {
         return Collections.unmodifiableList(new ArrayList<>(occupancyTrend));
     }

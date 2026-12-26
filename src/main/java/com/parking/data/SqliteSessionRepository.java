@@ -54,6 +54,8 @@ public class SqliteSessionRepository implements SessionRepository {
                         status TEXT NOT NULL DEFAULT 'AVAILABLE',
                         has_floor_lock INTEGER NOT NULL DEFAULT 0,
                         has_ev_charger INTEGER NOT NULL DEFAULT 0,
+                        has_pgs_camera INTEGER NOT NULL DEFAULT 0,
+                        ev_fast_dc INTEGER NOT NULL DEFAULT 0,
                         dedicated_plate TEXT
                     )
                 """);
@@ -184,6 +186,13 @@ public class SqliteSessionRepository implements SessionRepository {
                         reason TEXT
                     )
                 """);
+
+                statement.execute("""
+                    CREATE TABLE IF NOT EXISTS hardware_config (
+                        config_key TEXT PRIMARY KEY,
+                        config_value TEXT NOT NULL
+                    )
+                """);
             }
 
         } catch (SQLException e) {
@@ -205,6 +214,13 @@ public class SqliteSessionRepository implements SessionRepository {
             }
             if (!spotCols.contains("has_ev_charger")) {
                 st.execute("ALTER TABLE spots ADD COLUMN has_ev_charger INTEGER NOT NULL DEFAULT 0");
+            }
+            if (!spotCols.contains("has_pgs_camera")) {
+                st.execute("ALTER TABLE spots ADD COLUMN has_pgs_camera INTEGER NOT NULL DEFAULT 0");
+                st.execute("UPDATE spots SET has_pgs_camera = 1 WHERE floor = 1");
+            }
+            if (!spotCols.contains("ev_fast_dc")) {
+                st.execute("ALTER TABLE spots ADD COLUMN ev_fast_dc INTEGER NOT NULL DEFAULT 0");
             }
             if (!spotCols.contains("dedicated_plate")) {
                 st.execute("ALTER TABLE spots ADD COLUMN dedicated_plate TEXT");
@@ -295,8 +311,8 @@ public class SqliteSessionRepository implements SessionRepository {
             }
 
             String insertSql = """
-                INSERT INTO spots (spot_id, floor, size, zone_type, status, has_floor_lock, has_ev_charger, dedicated_plate)
-                VALUES (?, ?, ?, ?, 'AVAILABLE', ?, ?, ?)
+                INSERT INTO spots (spot_id, floor, size, zone_type, status, has_floor_lock, has_ev_charger, has_pgs_camera, ev_fast_dc, dedicated_plate)
+                VALUES (?, ?, ?, ?, 'AVAILABLE', ?, ?, ?, ?, ?)
             """;
 
             try (PreparedStatement ps = connection.prepareStatement(insertSql)) {
@@ -373,13 +389,21 @@ public class SqliteSessionRepository implements SessionRepository {
 
     private void addSpotBatch(PreparedStatement ps, String spotId, int floor, SpotSize size,
                               SpotZoneType zone, boolean lock, boolean ev, String dedicatedPlate) throws SQLException {
+        boolean defaultPgsCamera = ev
+                || zone == SpotZoneType.EV_CHARGING
+                || zone == SpotZoneType.VIP_DEDICATED
+                || zone == SpotZoneType.RESERVED_BAY
+                || "F2-01".equals(spotId)
+                || "F2-02".equals(spotId);
         ps.setString(1, spotId);
         ps.setInt(2, floor);
         ps.setString(3, size.name());
         ps.setString(4, zone.name());
         ps.setInt(5, lock ? 1 : 0);
         ps.setInt(6, ev ? 1 : 0);
-        ps.setString(7, dedicatedPlate);
+        ps.setInt(7, defaultPgsCamera ? 1 : 0);
+        ps.setInt(8, 0);
+        ps.setString(9, dedicatedPlate);
         ps.addBatch();
     }
 
@@ -442,7 +466,7 @@ public class SqliteSessionRepository implements SessionRepository {
     public List<ParkingSpot> loadAllSpots() {
         List<ParkingSpot> spots = new ArrayList<>();
         String sql = """
-            SELECT spot_id, floor, size, zone_type, status, has_floor_lock, has_ev_charger, dedicated_plate
+            SELECT spot_id, floor, size, zone_type, status, has_floor_lock, has_ev_charger, has_pgs_camera, ev_fast_dc, dedicated_plate
             FROM spots
             ORDER BY floor, spot_id
         """;
@@ -460,7 +484,9 @@ public class SqliteSessionRepository implements SessionRepository {
                         zone,
                         rs.getInt("has_floor_lock") == 1,
                         rs.getInt("has_ev_charger") == 1,
-                        rs.getString("dedicated_plate")
+                        rs.getString("dedicated_plate"),
+                        rs.getInt("has_pgs_camera") == 1,
+                        rs.getInt("ev_fast_dc") == 1
                 );
                 SpotStatus savedStatus = parseEnum(SpotStatus.class, rs.getString("status"), SpotStatus.AVAILABLE);
                 if (savedStatus == SpotStatus.MAINTENANCE) {
@@ -481,15 +507,20 @@ public class SqliteSessionRepository implements SessionRepository {
     public void updateSpotState(ParkingSpot spot) {
         String sql = """
             UPDATE spots
-            SET zone_type = ?, status = ?, dedicated_plate = ?
+            SET zone_type = ?, status = ?, has_floor_lock = ?, has_ev_charger = ?,
+                has_pgs_camera = ?, ev_fast_dc = ?, dedicated_plate = ?
             WHERE spot_id = ?
         """;
         try (Connection conn = DatabaseManager.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, spot.getZoneType().name());
             ps.setString(2, spot.getStatus().name());
-            ps.setString(3, spot.getDedicatedPlate());
-            ps.setString(4, spot.getSpotId());
+            ps.setInt(3, spot.hasFloorLock() ? 1 : 0);
+            ps.setInt(4, spot.hasEvCharger() ? 1 : 0);
+            ps.setInt(5, spot.hasPgsCamera() ? 1 : 0);
+            ps.setInt(6, spot.isEvFastDcCharger() ? 1 : 0);
+            ps.setString(7, spot.getDedicatedPlate());
+            ps.setString(8, spot.getSpotId());
             ps.executeUpdate();
         } catch (SQLException e) {
             throw new IllegalStateException("Cannot update spot state", e);
@@ -1239,6 +1270,124 @@ public class SqliteSessionRepository implements SessionRepository {
         s.setPaymentMethod(parseEnum(PaymentMethod.class, rs.getString("payment_method"), PaymentMethod.CASH));
         s.setFeeBreakdown(rs.getString("fee_breakdown"));
         return s;
+    }
+
+    @Override
+    public java.util.Map<String, String> loadHardwareConfigProperties() {
+        java.util.Map<String, String> props = new java.util.LinkedHashMap<>();
+        String sql = "SELECT config_key, config_value FROM hardware_config";
+        try (Connection conn = DatabaseManager.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                props.put(rs.getString("config_key"), rs.getString("config_value"));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot load hardware config", e);
+        }
+        return props;
+    }
+
+    @Override
+    public void saveHardwareConfigProperties(java.util.Map<String, String> props) {
+        if (props == null) return;
+        try (Connection conn = DatabaseManager.getConnection()) {
+            conn.setAutoCommit(false);
+            try {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("DELETE FROM hardware_config");
+                }
+                String sql = "INSERT INTO hardware_config (config_key, config_value) VALUES (?, ?)";
+                try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                    for (java.util.Map.Entry<String, String> entry : props.entrySet()) {
+                        if (entry.getKey() == null || entry.getValue() == null) continue;
+                        ps.setString(1, entry.getKey());
+                        ps.setString(2, entry.getValue());
+                        ps.addBatch();
+                    }
+                    ps.executeBatch();
+                }
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot save hardware config", e);
+        }
+    }
+
+    @Override
+    public void resetForCleanDemo(LocalDateTime now) {
+        try (Connection conn = DatabaseManager.getConnection()) {
+            conn.setAutoCommit(false);
+            try (Statement st = conn.createStatement()) {
+                st.execute("DELETE FROM sessions");
+                st.execute("DELETE FROM reservations");
+                st.execute("DELETE FROM incidents");
+                st.execute("DELETE FROM audit_logs");
+                st.execute("DELETE FROM hardware_config");
+                st.execute("DELETE FROM spots");
+                st.execute("UPDATE subscriptions SET vehicle_locked = 0, monthly_ev_bill = 0");
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot reset database for clean demo", e);
+        }
+        seedDefaultSpotsIfEmpty();
+        seedDefaultOperationalDataIfEmpty(now);
+    }
+
+    @Override
+    public void replaceGarageSpots(List<ParkingSpot> newSpots) {
+        if (newSpots == null || newSpots.isEmpty()) return;
+        try (Connection conn = DatabaseManager.getConnection()) {
+            try (Statement fk = conn.createStatement()) {
+                fk.execute("PRAGMA foreign_keys = OFF");
+            }
+            conn.setAutoCommit(false);
+            try {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("DELETE FROM sessions WHERE exit_time IS NULL");
+                    st.execute("DELETE FROM reservations WHERE status = 'ACTIVE'");
+                    st.execute("DELETE FROM spots");
+                }
+                String insertSql = """
+                    INSERT INTO spots (spot_id, floor, size, zone_type, status, has_floor_lock, has_ev_charger, has_pgs_camera, ev_fast_dc, dedicated_plate)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """;
+                try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
+                    for (ParkingSpot s : newSpots) {
+                        ps.setString(1, s.getSpotId());
+                        ps.setInt(2, s.getFloor());
+                        ps.setString(3, s.getSize().name());
+                        ps.setString(4, s.getZoneType().name());
+                        ps.setString(5, s.getStatus().name());
+                        ps.setInt(6, s.hasFloorLock() ? 1 : 0);
+                        ps.setInt(7, s.hasEvCharger() ? 1 : 0);
+                        ps.setInt(8, s.hasPgsCamera() ? 1 : 0);
+                        ps.setInt(9, s.isEvFastDcCharger() ? 1 : 0);
+                        ps.setString(10, s.getDedicatedPlate());
+                        ps.addBatch();
+                    }
+                    ps.executeBatch();
+                }
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                try (Statement fk = conn.createStatement()) {
+                    fk.execute("PRAGMA foreign_keys = ON");
+                } catch (SQLException ignored) {
+                }
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("Cannot replace garage spots", e);
+        }
     }
 
     private static <E extends Enum<E>> E parseEnum(Class<E> type, String value, E fallback) {

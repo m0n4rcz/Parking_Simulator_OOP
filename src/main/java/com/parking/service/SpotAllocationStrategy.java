@@ -57,13 +57,18 @@ public interface SpotAllocationStrategy {
                 if (booked.isPresent()) return booked;
             }
 
-            // 3. Xe điện (EV) -> ưu tiên ô EV_CHARGING đúng cỡ trước
+            // 3. Xe điện (EV) -> ưu tiên bất kỳ ô có lắp trụ sạc EV đúng cỡ (kể cả ô vừa được lắp thêm trụ DC/AC!)
             if (vehicle.isElectric()) {
                 Optional<ParkingSpot> evSpot = allSpots.stream()
-                        .filter(s -> s.getZoneType() == SpotZoneType.EV_CHARGING)
+                        .filter(ParkingSpot::hasEvCharger)
                         .filter(s -> s.getSize() == vehicle.requiredSize())
                         .filter(s -> s.canFit(vehicle, false))
-                        .min(Comparator.comparingInt(ParkingSpot::getFloor).thenComparing(ParkingSpot::getSpotId));
+                        .filter(s -> s.getZoneType() == SpotZoneType.EV_CHARGING
+                                || isAllowedForCustomer(s, customerType, ctx, false))
+                        .min(Comparator
+                                .comparingInt((ParkingSpot s) -> s.isEvFastDcCharger() ? 0 : 1)
+                                .thenComparingInt(ParkingSpot::getFloor)
+                                .thenComparing(ParkingSpot::getSpotId));
                 if (evSpot.isPresent()) return evSpot;
             }
 

@@ -233,26 +233,29 @@ class SmartParkingFlowsTest {
     }
 
     @Test
-    @DisplayName("Regression: Bắt buộc thẻ 2FA, Anti-Passback hộ gia đình và Pay-on-Foot chốt phí 15p ân hạn")
+    @DisplayName("Nghiệp vụ thực tế: Cư dân quên thẻ chuyển vé tạm, xe thứ 2 có thẻ riêng hợp lệ, và Pay-on-Foot chốt phí 15p ân hạn")
     void strict2FaAntiPassbackAndPayOnFootFreeze() {
-        // 1. Bỏ trống thẻ 2FA cho biển số cư dân -> bị chặn 2FA_NO_CARD
+        // 1. Cư dân quên thẻ 2FA -> ghi cảnh báo và cấp vé tạm (TRANSIENT), không khóa cứng cổng vào
         ParkingService.CheckInOutcome noCard = service.checkInDetailed(new ParkingService.CheckInRequest(
                 new Car("30A-120.51"), baseTime, "", null, null, false, true));
-        assertFalse(noCard.success());
-        assertEquals("2FA_NO_CARD", noCard.gateActionTag());
+        assertTrue(noCard.success());
+        assertEquals(CustomerType.TRANSIENT, noCard.session().getCustomerType());
+        assertEquals("QUÊN THẺ -> VÉ TẠM", noCard.gateActionTag());
+        assertTrue(service.getRecentIncidents().stream().anyMatch(i -> "LPR_CARD_MISSING".equals(i.getType())));
+        service.checkOut("30A-120.51", baseTime.plusMinutes(10));
 
-        // 2. Xe 1 (rank 1) vào hợp lệ -> Xe 2 (rank 2 cùng căn hộ A-1205) vào cùng lúc -> Anti-Passback chuyển sang Vãng lai!
+        // 2. Xe 1 và xe 2 cùng căn hộ A-1205 nhưng mỗi xe có thẻ tháng riêng -> cả 2 đều vào bằng vé tháng hợp lệ!
         ParkingService.CheckInOutcome car1 = service.checkInDetailed(new ParkingService.CheckInRequest(
-                new Car("30A-120.51"), baseTime, "RES-A1205-1", null, null, false, true));
+                new Car("30A-120.51"), baseTime.plusMinutes(15), "RES-A1205-1", null, null, false, true));
         assertTrue(car1.success());
         assertEquals(CustomerType.RESIDENT, car1.session().getCustomerType());
         assertEquals(PaymentMethod.MONTHLY_PASS, car1.session().getPaymentMethod());
 
         ParkingService.CheckInOutcome car2 = service.checkInDetailed(new ParkingService.CheckInRequest(
-                new Car("30F-120.52"), baseTime.plusMinutes(5), "RES-A1205-2", null, null, false, true));
+                new Car("30F-120.52"), baseTime.plusMinutes(20), "RES-A1205-2", null, null, false, true));
         assertTrue(car2.success());
-        assertEquals(CustomerType.TRANSIENT, car2.session().getCustomerType());
-        assertTrue(service.getRecentIncidents().stream().anyMatch(i -> "ANTI_PASSBACK".equals(i.getType())));
+        assertEquals(CustomerType.RESIDENT, car2.session().getCustomerType());
+        assertEquals(PaymentMethod.MONTHLY_PASS, car2.session().getPaymentMethod());
 
         // 3. Pay-on-Foot: Vào 09:00, trả trước 11:00 (2h = 20,000đ), ra cổng 11:12 (trong 15p ân hạn dù tổng 2h12m) -> VẪN 20,000đ!
         LocalDateTime tIn = LocalDateTime.of(2026, 12, 14, 9, 0);
