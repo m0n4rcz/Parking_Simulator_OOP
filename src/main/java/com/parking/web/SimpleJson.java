@@ -141,9 +141,13 @@ public final class SimpleJson {
     public static int intVal(Map<String, Object> map, String key, int fallback) {
         if (map == null || !map.containsKey(key) || map.get(key) == null) return fallback;
         Object v = map.get(key);
-        if (v instanceof Number n) return n.intValue();
+        if (v instanceof Number n) {
+            double d = n.doubleValue();
+            return Double.isFinite(d) ? n.intValue() : fallback;
+        }
         try {
-            return (int) Math.round(Double.parseDouble(String.valueOf(v).trim()));
+            double d = Double.parseDouble(String.valueOf(v).trim());
+            return Double.isFinite(d) ? (int) Math.round(d) : fallback;
         } catch (NumberFormatException ignored) {
             return fallback;
         }
@@ -152,9 +156,15 @@ public final class SimpleJson {
     public static long longVal(Map<String, Object> map, String key, long fallback) {
         if (map == null || !map.containsKey(key) || map.get(key) == null) return fallback;
         Object v = map.get(key);
-        if (v instanceof Number n) return Math.round(n.doubleValue());
+        if (v instanceof Long l) return l;
+        if (v instanceof Integer i) return i.longValue();
+        if (v instanceof Number n) {
+            double d = n.doubleValue();
+            return Double.isFinite(d) ? Math.round(d) : fallback;
+        }
         try {
-            return Math.round(Double.parseDouble(String.valueOf(v).trim()));
+            double d = Double.parseDouble(String.valueOf(v).trim());
+            return Double.isFinite(d) ? Math.round(d) : fallback;
         } catch (NumberFormatException ignored) {
             return fallback;
         }
@@ -163,9 +173,13 @@ public final class SimpleJson {
     public static double doubleVal(Map<String, Object> map, String key, double fallback) {
         if (map == null || !map.containsKey(key) || map.get(key) == null) return fallback;
         Object v = map.get(key);
-        if (v instanceof Number n) return n.doubleValue();
+        if (v instanceof Number n) {
+            double d = n.doubleValue();
+            return Double.isFinite(d) ? d : fallback;
+        }
         try {
-            return Double.parseDouble(String.valueOf(v).trim());
+            double d = Double.parseDouble(String.valueOf(v).trim());
+            return Double.isFinite(d) ? d : fallback;
         } catch (NumberFormatException ignored) {
             return fallback;
         }
@@ -213,50 +227,67 @@ public final class SimpleJson {
             };
         }
 
+        private static final int MAX_DEPTH = 64;
+        private int depth = 0;
+
         Map<String, Object> parseObject() {
-            Map<String, Object> map = new LinkedHashMap<>();
-            pos++; // '{'
-            skipWhitespace();
-            if (pos < s.length() && s.charAt(pos) == '}') {
-                pos++;
-                return map;
+            if (++depth > MAX_DEPTH) {
+                throw new IllegalArgumentException("JSON lồng quá sâu (tối đa " + MAX_DEPTH + " cấp)");
             }
-            while (pos < s.length()) {
+            try {
+                Map<String, Object> map = new LinkedHashMap<>();
+                pos++; // '{'
                 skipWhitespace();
-                String key = parseString();
-                skipWhitespace();
-                if (pos >= s.length() || s.charAt(pos) != ':') {
-                    throw new IllegalArgumentException("Thiếu dấu ':' tại vị trí " + pos);
+                if (pos < s.length() && s.charAt(pos) == '}') {
+                    pos++;
+                    return map;
                 }
-                pos++;
-                Object val = parseValue();
-                map.put(key, val);
-                skipWhitespace();
-                if (pos >= s.length()) throw new IllegalArgumentException("Object JSON chưa đóng '}'");
-                char next = s.charAt(pos++);
-                if (next == '}') return map;
-                if (next != ',') throw new IllegalArgumentException("Thiếu ',' hoặc '}' tại vị trí " + (pos - 1));
+                while (pos < s.length()) {
+                    skipWhitespace();
+                    String key = parseString();
+                    skipWhitespace();
+                    if (pos >= s.length() || s.charAt(pos) != ':') {
+                        throw new IllegalArgumentException("Thiếu dấu ':' tại vị trí " + pos);
+                    }
+                    pos++;
+                    Object val = parseValue();
+                    map.put(key, val);
+                    skipWhitespace();
+                    if (pos >= s.length()) throw new IllegalArgumentException("Object JSON chưa đóng '}'");
+                    char next = s.charAt(pos++);
+                    if (next == '}') return map;
+                    if (next != ',') throw new IllegalArgumentException("Thiếu ',' hoặc '}' tại vị trí " + (pos - 1));
+                }
+                throw new IllegalArgumentException("Object JSON chưa đóng '}'");
+            } finally {
+                depth--;
             }
-            throw new IllegalArgumentException("Object JSON chưa đóng '}'");
         }
 
         List<Object> parseArray() {
-            List<Object> list = new ArrayList<>();
-            pos++; // '['
-            skipWhitespace();
-            if (pos < s.length() && s.charAt(pos) == ']') {
-                pos++;
-                return list;
+            if (++depth > MAX_DEPTH) {
+                throw new IllegalArgumentException("JSON lồng quá sâu (tối đa " + MAX_DEPTH + " cấp)");
             }
-            while (pos < s.length()) {
-                list.add(parseValue());
+            try {
+                List<Object> list = new ArrayList<>();
+                pos++; // '['
                 skipWhitespace();
-                if (pos >= s.length()) throw new IllegalArgumentException("Array JSON chưa đóng ']'");
-                char next = s.charAt(pos++);
-                if (next == ']') return list;
-                if (next != ',') throw new IllegalArgumentException("Thiếu ',' hoặc ']' tại vị trí " + (pos - 1));
+                if (pos < s.length() && s.charAt(pos) == ']') {
+                    pos++;
+                    return list;
+                }
+                while (pos < s.length()) {
+                    list.add(parseValue());
+                    skipWhitespace();
+                    if (pos >= s.length()) throw new IllegalArgumentException("Array JSON chưa đóng ']'");
+                    char next = s.charAt(pos++);
+                    if (next == ']') return list;
+                    if (next != ',') throw new IllegalArgumentException("Thiếu ',' hoặc ']' tại vị trí " + (pos - 1));
+                }
+                throw new IllegalArgumentException("Array JSON chưa đóng ']'");
+            } finally {
+                depth--;
             }
-            throw new IllegalArgumentException("Array JSON chưa đóng ']'");
         }
 
         String parseString() {
@@ -321,7 +352,13 @@ public final class SimpleJson {
                 while (pos < s.length() && Character.isDigit(s.charAt(pos))) pos++;
             }
             String num = s.substring(start, pos);
-            if (isFloat) return Double.parseDouble(num);
+            if (isFloat) {
+                double dv = Double.parseDouble(num);
+                if (!Double.isFinite(dv)) {
+                    throw new IllegalArgumentException("Giá trị số JSON không hợp lệ: " + num);
+                }
+                return dv;
+            }
             long lv = Long.parseLong(num);
             return (lv >= Integer.MIN_VALUE && lv <= Integer.MAX_VALUE) ? (Number) (int) lv : lv;
         }

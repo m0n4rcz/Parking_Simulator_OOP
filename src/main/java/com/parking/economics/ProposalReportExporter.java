@@ -177,7 +177,7 @@ public final class ProposalReportExporter {
         }
 
         html.append("<div class='footer'>")
-                .append("<span>Báo cáo tạo tự động từ ParkTwin — Hệ thống mô phỏng quản lý bãi đỗ xe</span>")
+                .append("<span>Báo cáo tạo tự động từ ParkSim - Hệ thống mô phỏng quản lý bãi đỗ xe</span>")
                 .append("<span>Mẹo lưu PDF: Nhấn Ctrl+P &rarr; Lưu dưới dạng PDF (A4)</span>")
                 .append("</div></div></body></html>");
 
@@ -376,7 +376,21 @@ public final class ProposalReportExporter {
     }
 
     private static String csv(String s) {
-        if (s == null) return "\"\"";
-        return "\"" + s.replace("\"", "\"\"") + "\"";
+        return csvEscape(s);
+    }
+
+    /**
+     * Chuẩn hóa chuỗi CSV và chống lỗ hổng CSV Formula Injection (=, +, -, @, tab, CR) khi mở bằng Excel.
+     */
+    public static String csvEscape(String raw) {
+        if (raw == null) return "\"\"";
+        String safe = raw;
+        if (!safe.isEmpty()) {
+            char first = safe.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                safe = "'" + safe;
+            }
+        }
+        return "\"" + safe.replace("\"", "\"\"") + "\"";
     }
 }

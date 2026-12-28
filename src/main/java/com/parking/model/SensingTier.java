@@ -6,10 +6,10 @@ package com.parking.model;
  * để đảm bảo không lệch số liệu giữa các màn hình.
  */
 public enum SensingTier {
-    GATE_ONLY("Tiết kiệm (Chỉ kiểm soát cổng)", 2, 0.35, 0.06),
-    ZONE_COUNTER("Tiêu chuẩn (Đếm xe theo tầng)", 1, 0.70, 0.025),
-    HYBRID_SMART("Tối ưu theo khu vực (Đề xuất)", 1, 0.94, 0.01),
-    FULL_PGS("Giám sát 100% từng ô", 1, 0.99, 0.005);
+    GATE_ONLY("Budget (Gate Only)", 2, 0.35, 0.06),
+    ZONE_COUNTER("Standard (Floor Counters)", 1, 0.70, 0.025),
+    HYBRID_SMART("Hybrid (Recommended)", 1, 0.94, 0.01),
+    FULL_PGS("Full PGS (All Bays)", 1, 0.99, 0.005);
 
     private final String displayName;
     private final int requiredManualStaffPerShift;

@@ -72,7 +72,18 @@ html, body {
 }
 
 .mono { font-family: var(--font-mono); }
-.tabular { font-variant-numeric: tabular-nums; }
+.tabular { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.badge-static {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  white-space: nowrap;
+}
 .hidden { display: none !important; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
@@ -281,6 +292,7 @@ html, body {
   overflow: hidden;
 }
 .metric-rail-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.metric-rail-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .metric-cell {
   padding: 16px 20px;
@@ -356,12 +368,141 @@ html, body {
 .canvas-sheet .guided-run-bar:not(.hidden) + .canvas-toolbar { border-radius: 0; }
 .canvas-sheet .canvas-footer { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 
+/* Side-by-side Map + Operator Gate Guard Panel */
+.twin-split-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  align-items: stretch;
+  border-top: 1px solid var(--border-soft);
+}
+@media (max-width: 1120px) {
+  .twin-split-layout {
+    grid-template-columns: 1fr;
+  }
+  .gate-guard-panel {
+    border-left: none;
+    border-top: 1px solid var(--border-soft);
+    max-height: 360px;
+  }
+}
+.gate-guard-panel {
+  border-left: 1px solid var(--border-soft);
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  height: clamp(560px, 74vh, 720px);
+  overflow: hidden;
+}
+.gate-guard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border-soft);
+}
+.gate-guard-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.gate-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #ffffff;
+  border-bottom: 1px solid var(--border-soft);
+}
+.gate-tab {
+  border: none;
+  background: transparent;
+  padding: 9px 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+}
+.gate-tab.active {
+  color: var(--blue);
+  border-bottom-color: var(--blue);
+  background: #f8fafc;
+}
+.gate-guard-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+.gate-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-left: 4px solid #64748b;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.gate-card.ok { border-left-color: #10b981; }
+.gate-card.warn { border-left-color: #f59e0b; background: #fffbeb; }
+.gate-card.err { border-left-color: #ef4444; background: #fef2f2; }
+.gate-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.gate-card-plate {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.gate-card-meta {
+  color: var(--muted);
+  line-height: 1.4;
+}
+.gate-card-issue {
+  font-weight: 600;
+  color: var(--ink);
+}
+.gate-card.err .gate-card-issue { color: #b91c1c; }
+.gate-card.warn .gate-card-issue { color: #b45309; }
+.gate-card.ok .gate-card-issue { color: #047857; }
+.gate-card-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+.gate-empty {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 4px 0;
+}
+
 .canvas-stage {
   background: var(--bg-blueprint);
   width: 100%;
-  height: clamp(440px, 61vh, 540px);
+  height: clamp(560px, 74vh, 720px);
   position: relative;
   overflow: hidden;
+}
+
+.floor-summary-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+  padding: 4px 10px;
+  background: #f1f5f9;
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
 /* Quick Menu Popover */
@@ -790,6 +931,9 @@ html, body {
 .canvas-legend { display: inline-flex; align-items: center; gap: 14px; flex-shrink: 0; color: var(--text-muted); font-size: 12px; }
 .lg-dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 .lg-green { background: #10b981; }
+.lg-teal { background: #2dd4bf; }
+.lg-purple { background: #a78bfa; }
+.lg-orange { background: #fb923c; }
 .lg-red { background: #ef4444; }
 .lg-cyan { background: #06b6d4; }
 .lg-amber { background: #f59e0b; }

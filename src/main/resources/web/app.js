@@ -1,14 +1,14 @@
 (() => {
   const $ = id => document.getElementById(id);
-  const fmtVnd = v => `${Math.round(v || 0).toLocaleString("vi-VN")} ₫`;
-  const fmtMil = v => `${((v || 0) / 1e6).toFixed(1)} tr`;
+  const fmtVnd = v => `${Math.round(v || 0).toLocaleString("vi-VN")}\u00A0₫`;
+  const fmtMil = v => `${((v || 0) / 1e6).toFixed(1)}\u00A0M`;
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
 
   const appState = {
     server: null,
     activeView: "twin",
     activeAnalyticsTab: "overview",
-    activeFloor: 1,
+    activeFloor: 0,
     activeSubtab: "subs",
     lastDemoFocusSeq: 0,
     renderedFloorCount: 0,
@@ -41,43 +41,54 @@
   }
 
   function prettyPlanName(name) {
-    if (!name) return "Tùy chỉnh";
+    if (!name) return "Custom";
     return String(name)
-      .replace("Gói 1: Gate-Only (Chỉ cổng LPR)", "Tiết kiệm (Chỉ kiểm soát cổng)")
-      .replace("Gói 2: Cảm biến ram dốc + QR", "Tiêu chuẩn (Đếm xe theo tầng)")
-      .replace("Gói Đề xuất: Hybrid 3 tầng", "Tối ưu theo khu vực (Đề xuất)")
-      .replace("Gói 3: Full Camera PGS 60 ô", "Giám sát 100% từng ô")
-      .replace("Tự thiết kế (Custom)", "Tùy chỉnh");
+      .replace("Gói 1: Gate-Only (Chỉ cổng LPR)", "Budget (Gate-Only)")
+      .replace("Gói 2: Cảm biến ram dốc + QR", "Standard (Floor Counters)")
+      .replace("Gói Khuyến nghị: Hybrid 3 tầng", "Hybrid Smart (Recommended)")
+      .replace("Gói Recommended: Hybrid 3 tầng", "Hybrid Smart (Recommended)")
+      .replace("Gói 3: Full Camera PGS 60 ô", "Full PGS (All Bays)")
+      .replace("Tự thiết kế (Custom)", "Custom")
+      .replace("Tiết kiệm (Chỉ kiểm soát cổng)", "Budget (Gate Only)")
+      .replace("Tiêu chuẩn (Đếm xe theo tầng)", "Standard (Floor Counters)")
+      .replace("Tối ưu theo khu vực (Đề xuất)", "Hybrid Smart (Recommended)")
+      .replace("Tối ưu theo khu vực", "Hybrid Smart")
+      .replace("Tối ưu theo khu", "Hybrid Smart")
+      .replace("Giám sát 100% từng ô", "Full PGS (All Bays)")
+      .replace("Giám sát 100%", "Full PGS")
+      .replace("Tiết kiệm", "Budget")
+      .replace("Tiêu chuẩn", "Standard")
+      .replace("Tùy chỉnh", "Custom");
   }
 
   function prettyDeviceName(name) {
     if (!name) return "";
     return String(name)
-      .replace("Camera AI LPR (Biển số)", "Camera nhận diện biển số")
-      .replace("Đầu đọc UHF/eTag tầm xa", "Đầu đọc thẻ tầm xa")
-      .replace("Barie tốc độ cao 1.5s", "Thanh chắn tốc độ cao")
-      .replace("Kiosk Pay-on-Foot / VietQR", "Máy thanh toán trước")
-      .replace("Cảm biến Ram dốc + LED tầng", "Cảm biến đếm xe theo tầng")
-      .replace("Camera PGS từng ô (LED)", "Camera báo trống từng ô")
-      .replace("Khóa gập mặt đất (VIP/Đặt)", "Khóa gập mặt đất")
-      .replace("Đèn & Thông gió ECO tự động", "Điều khiển đèn tiết kiệm điện")
-      .replace("Điểm sạc xe máy điện (2kW)", "Điểm sạc xe máy điện (2kW)")
-      .replace("Trụ sạc ô tô điện (11–22kW)", "Trụ sạc ô tô điện (22kW)")
-      .replace("Trụ sạc nhanh ô tô điện (60kW)", "Trụ sạc nhanh ô tô điện (60kW)")
-      .replace("Trụ sạc EV AC (11–22kW)", "Trụ sạc ô tô điện (22kW)")
-      .replace("Trụ sạc nhanh EV DC (60kW)", "Trụ sạc nhanh ô tô điện (60kW)");
+      .replace("Camera AI LPR (License Plate)", "Plate Camera")
+      .replace("Đầu đọc UHF/eTag tầm xa", "Card Reader")
+      .replace("Barie tốc độ cao 1.5s", "Fast Barrier (1.5s)")
+      .replace("Kiosk Pay-on-Foot / VietQR", "Payment Kiosk (QR)")
+      .replace("Cảm biến Ram dốc + LED tầng", "Floor Counter + LED")
+      .replace("Camera PGS từng ô (LED)", "Bay Camera (LED)")
+      .replace("Khóa gập mặt đất (VIP/Đặt)", "Floor Lock (VIP/Book)")
+      .replace("Đèn & Thông gió ECO tự động", "Auto Eco Lights")
+      .replace("Điểm sạc xe máy điện (2kW)", "E-Moto Charger (2kW)")
+      .replace("Trụ sạc ô tô điện (11–22kW)", "EV Car Charger (22kW)")
+      .replace("Trụ sạc nhanh ô tô điện (60kW)", "Fast EV Charger (60kW)")
+      .replace("Trụ sạc EV AC (11–22kW)", "EV Car Charger (22kW)")
+      .replace("Trụ sạc nhanh EV DC (60kW)", "Fast EV Charger (60kW)");
   }
 
   function prettyDeviceImpact(text) {
     if (!text) return "";
     return String(text)
-      .replace(/Anti-Passback 2FA/g, "chống quay vòng thẻ")
-      .replace(/ECO_STANDBY/g, "tiết kiệm điện ban đêm")
+      .replace(/Anti-Passback 2FA/g, "Anti-Passback 2FA")
+      .replace(/ECO_STANDBY/g, "ECO standby mode")
       .replace(/Find My Car & /g, "")
-      .replace(/Idle Fee/g, "phí đỗ quá giờ sạc")
-      .replace(/Quota cư dân/gi, "giữ chỗ cư dân")
-      .replace(/trụ AC/g, "trụ thường")
-      .replace(/VIP\/đặt trước/g, "VIP và đặt trước");
+      .replace(/Idle Fee/g, "EV idle fee")
+      .replace(/Quota cư dân/gi, "resident quota")
+      .replace(/trụ AC/g, "AC charger")
+      .replace(/VIP\/đặt trước/g, "VIP and reserved");
   }
 
   function currentSimParams() {
@@ -89,7 +100,10 @@
       exitLanes: Math.max(1, Math.min(8, parseInt($("paramExitLanes").value, 10) || 2)),
       evSubstationLimitKw: Math.max(40, Math.min(5000, parseFloat($("paramSubstationKw")?.value) || 120)),
       evSharePct: Math.max(5, Math.min(70, parseInt($("paramEvPct").value, 10) || 28)),
-      residentQuotaPct: Math.max(0, Math.min(80, parseInt($("paramQuotaPct").value, 10) || 30)),
+      residentQuotaPct: (() => {
+        const raw = parseInt($("paramQuotaPct").value, 10);
+        return Math.max(0, Math.min(80, Number.isNaN(raw) ? 30 : raw));
+      })(),
       enableEcoFloor: true,
       enableMultiSlotMoto: true,
       monteCarloRuns: 12
@@ -99,7 +113,7 @@
   function updateScaleSummary() {
     const p = currentSimParams();
     $("scaleSummaryText").textContent =
-      `${p.totalSpots} ô · ${p.floorCount} tầng · ${p.entryLanes}/${p.exitLanes} làn · trạm ${Math.round(p.evSubstationLimitKw)} kW · ${p.evSharePct}% xe điện`;
+      `${p.totalSpots} bays · ${p.floorCount} floors · ${p.entryLanes}/${p.exitLanes} lanes · ${Math.round(p.evSubstationLimitKw)} kW grid · ${p.evSharePct}% EV`;
   }
 
   function computeDraftFingerprint(cfg, params) {
@@ -149,13 +163,46 @@
   }
 
   const pageTitles = {
-    twin: "Sơ đồ bãi xe",
-    hardware: "Thiết bị & Chi phí",
-    analytics: "Tài chính & Hoàn vốn",
-    operations: "Quản lý bãi xe"
+    twin: "Live Map",
+    hardware: "Hardware & Costs",
+    analytics: "Financials & ROI",
+    operations: "Operations"
   };
 
+  function applyRoleVisibility(role) {
+    const isAdmin = role === "ADMIN";
+    document.querySelectorAll("[data-admin-only='true']").forEach(el => {
+      el.classList.toggle("hidden", !isAdmin);
+    });
+    const rail = $("twinMetricRail");
+    if (rail) {
+      rail.classList.toggle("metric-rail-3", isAdmin);
+      rail.classList.toggle("metric-rail-2", !isAdmin);
+    }
+    if (!isAdmin && $("guidedRunBar")) {
+      $("guidedRunBar").classList.add("hidden");
+    }
+    if (!isAdmin && (appState.activeView === "hardware" || appState.activeView === "analytics")) {
+      switchView("twin");
+    }
+    if (!isAdmin && appState.activeSubtab === "audit") {
+      appState.activeSubtab = "incidents";
+      document.querySelectorAll(".subtab").forEach(b => {
+        const active = b.dataset.subtab === "incidents";
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      renderOpsTable(true);
+    }
+    const blBar = $("blacklistAddBar");
+    if (blBar && !isAdmin) blBar.classList.add("hidden");
+  }
+
   function switchView(view) {
+    const isAdmin = (appState.server?.policy?.operatorRole || "OPERATOR") === "ADMIN";
+    if (!isAdmin && (view === "hardware" || view === "analytics")) {
+      view = "twin";
+    }
     closeQuickMenu();
     appState.activeView = view;
     document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.view === view));
@@ -302,78 +349,98 @@
     appState.pollTimer = setTimeout(pollState, nextPollDelay(appState.server));
   }
 
-  async function pollState() {
-    if (appState.pollInFlight) return;
-    appState.pollInFlight = true;
-    try {
-      const data = await ParkApi.get("/api/state");
-      appState.server = data;
-      twinCanvas.setState(data);
-
-      if (data.garageScale && !appState.scaleSyncedFromServer) {
-        syncScaleInputsFromServer(data.garageScale);
-        appState.scaleSyncedFromServer = true;
+  async function pollState(force = false) {
+    if (appState.pollInFlight) {
+      if (!force) return;
+      if (appState.pollPromise) {
+        try { await appState.pollPromise; } catch (_) {}
       }
-
-      if (data.sim.demoFocusSeq && data.sim.demoFocusSeq !== appState.lastDemoFocusSeq) {
-        appState.lastDemoFocusSeq = data.sim.demoFocusSeq;
-        const maxFl = data.garageScale?.floorCount || 3;
-        if (data.sim.demoFocusFloor >= 1 && data.sim.demoFocusFloor <= maxFl) setFloor(data.sim.demoFocusFloor);
-      }
-
-      renderChrome(data);
-      renderTwinOverview(data);
-      renderPnlSummary(data);
-
-      // Đồng bộ danh sách các lần mô phỏng đã lưu
-      if (Array.isArray(data.simulationRuns)) {
-        appState.simulationRuns = data.simulationRuns;
-      }
-      const prevLatestId = appState.latestSimRun?.runId || 0;
-      if (data.latestSimulationRun) {
-        appState.latestSimRun = data.latestSimulationRun;
-        if (!appState.selectedRunId || data.latestSimulationRun.runId > prevLatestId) {
-          if (!appState.selectedRunDetail || appState.selectedRunId === prevLatestId || !appState.selectedRunId) {
-            appState.selectedRunId = data.latestSimulationRun.runId;
-            appState.selectedRunDetail = data.latestSimulationRun;
-          }
-        }
-      }
-
-      syncWorkingConfigFromServer(false);
-      if (appState.activeView === "hardware") updateHardwareSummary();
-
-      if (appState.activeView === "operations") renderOpsTable(false);
-      if (appState.activeView === "analytics") {
-        ParkCharts.renderCustomerRevenue($("customerRevChart"), data.stats.revenueByCustomerType);
-        ParkCharts.renderEvPowerChart($("evPowerChartAnalytics"), data.evPowerHistory);
-        renderAnalyticsBannerAndHistory();
-      }
-      if ($("evPowerModal") && $("evPowerModal").classList.contains("open")) {
-        ParkCharts.renderEvPowerChart($("evPowerModalChart"), data.evPowerHistory);
-        if (data.evPower && $("evPowerModalMeta")) {
-          $("evPowerModalMeta").textContent =
-            `Chế độ: ${data.evPower.strategyName} · Thực cấp: ${data.evPower.totalAllocatedKw} / ${data.evPower.maxSubstationKw} kW${data.evPower.throttled ? " (đang chia tải)" : ""}`;
-        }
-      }
-      if (appState.selectedSpotId && $("spotDrawer").classList.contains("open")) {
-        const s = data.spots.find(x => x.spotId === appState.selectedSpotId);
-        if (s && s.parkedCount > 0) {
-          const ss = s.sessions[0] || {};
-          const sig = `${s.status}:${ss.plate || ""}:${ss.estimatedPayable || 0}:${ss.evPct || 0}:${ss.evSwiped ? 1 : 0}:${ss.vehicleLocked ? 1 : 0}:${ss.paidAt || ""}:${s.sessions.length}`;
-          if (sig !== appState.lastSpotDrawerSig) {
-            appState.lastSpotDrawerSig = sig;
-            renderSpotDrawer(s);
-          }
-        }
-      }
-    } catch (_) {
-      if ($("engineStatusText")) $("engineStatusText").textContent = "Đang kết nối lại...";
-      if ($("clockLabel")) $("clockLabel").textContent = "Mất kết nối";
-    } finally {
-      appState.pollInFlight = false;
-      scheduleNextPoll();
+      if (appState.pollInFlight) return;
     }
+    appState.pollInFlight = true;
+    const task = (async () => {
+      try {
+        const data = await ParkApi.get("/api/state");
+        appState.server = data;
+        twinCanvas.setState(data);
+
+        if (data.garageScale && !appState.scaleSyncedFromServer) {
+          syncScaleInputsFromServer(data.garageScale);
+          appState.scaleSyncedFromServer = true;
+        }
+
+        if (data.sim.demoFocusSeq && data.sim.demoFocusSeq !== appState.lastDemoFocusSeq) {
+          appState.lastDemoFocusSeq = data.sim.demoFocusSeq;
+          const maxFl = data.garageScale?.floorCount || 3;
+          if (data.sim.demoFocusFloor >= 1 && data.sim.demoFocusFloor <= maxFl) setFloor(data.sim.demoFocusFloor);
+        }
+
+        renderChrome(data);
+        renderTwinOverview(data);
+        renderPnlSummary(data);
+
+        // Sync saved simulation runs
+        if (Array.isArray(data.simulationRuns)) {
+          appState.simulationRuns = data.simulationRuns;
+        }
+        const prevLatestId = appState.latestSimRun?.runId || 0;
+        if (data.latestSimulationRun) {
+          appState.latestSimRun = data.latestSimulationRun;
+          if (!appState.selectedRunId || data.latestSimulationRun.runId > prevLatestId) {
+            if (!appState.selectedRunDetail || appState.selectedRunId === prevLatestId || !appState.selectedRunId) {
+              appState.selectedRunId = data.latestSimulationRun.runId;
+              appState.selectedRunDetail = data.latestSimulationRun;
+            }
+          }
+        }
+
+        syncWorkingConfigFromServer(false);
+        if (appState.activeView === "hardware") updateHardwareSummary();
+
+        if (appState.activeView === "operations") renderOpsTable(false);
+        if (appState.activeView === "analytics") {
+          ParkCharts.renderCustomerRevenue($("customerRevChart"), data.stats.revenueByCustomerType);
+          ParkCharts.renderEvPowerChart($("evPowerChartAnalytics"), data.evPowerHistory);
+          renderAnalyticsBannerAndHistory();
+        }
+        if ($("evPowerModal") && $("evPowerModal").classList.contains("open")) {
+          ParkCharts.renderEvPowerChart($("evPowerModalChart"), data.evPowerHistory);
+          if (data.evPower && $("evPowerModalMeta")) {
+            $("evPowerModalMeta").textContent =
+              `Mode: ${data.evPower.strategyName} · Allocated: ${data.evPower.totalAllocatedKw} / ${data.evPower.maxSubstationKw} kW${data.evPower.throttled ? " (load-balanced)" : ""}`;
+          }
+        }
+        if (appState.selectedSpotId && $("spotDrawer").classList.contains("open")) {
+          const s = data.spots.find(x => x.spotId === appState.selectedSpotId);
+          if (s) {
+            const ss = (s.sessions && s.sessions[0]) || {};
+            const sig = `${s.status}:${s.parkedCount}:${ss.plate || ""}:${ss.estimatedPayable || 0}:${ss.evPct || 0}:${ss.evSwiped ? 1 : 0}:${ss.vehicleLocked ? 1 : 0}:${ss.paidAt || ""}`;
+            const editingDrawerInput = document.activeElement
+              && $("spotDrawer").contains(document.activeElement)
+              && (document.activeElement.tagName === "INPUT" || document.activeElement.tagName === "SELECT");
+            if (sig !== appState.lastSpotDrawerSig && (!editingDrawerInput || s.parkedCount === 0)) {
+              const savedVoucher = $("drVoucher")?.value ?? "";
+              const savedPayMethod = $("drPayMethod")?.value ?? "";
+              appState.lastSpotDrawerSig = sig;
+              renderSpotDrawer(s);
+              if (s.parkedCount > 0) {
+                if ($("drVoucher") && savedVoucher) $("drVoucher").value = savedVoucher;
+                if ($("drPayMethod") && savedPayMethod) $("drPayMethod").value = savedPayMethod;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        if ($("engineStatusText")) $("engineStatusText").textContent = "Reconnecting...";
+        if ($("clockLabel")) $("clockLabel").textContent = "Offline";
+      } finally {
+        appState.pollInFlight = false;
+        appState.pollPromise = null;
+        scheduleNextPoll();
+      }
+    })();
+    appState.pollPromise = task;
+    return task;
   }
 
   function syncScaleInputsFromServer(gs) {
@@ -390,33 +457,17 @@
 
   function syncFloorTabs(d) {
     const floorCount = Math.max(1, Math.min(6, d.garageScale?.floorCount || 3));
-    const tabsWrap = $("floorTabs");
-    if (tabsWrap && appState.renderedFloorCount !== floorCount) {
-      appState.renderedFloorCount = floorCount;
-      tabsWrap.innerHTML = Array.from({ length: floorCount }, (_, idx) => {
-        const f = idx + 1;
-        const active = f === appState.activeFloor;
-        return `<button class="floor-tab ${active ? "active" : ""}" role="tab" aria-selected="${active}" data-floor="${f}" type="button">Tầng ${f} <span class="tab-count" id="f${f}Count">trống --/--</span></button>`;
-      }).join("");
-      tabsWrap.querySelectorAll(".floor-tab").forEach(b =>
-        b.addEventListener("click", () => setFloor(Number(b.dataset.floor))));
-    }
     const sel = $("activeFloorsSelect");
     if (sel && sel.options.length !== floorCount) {
       sel.innerHTML = Array.from({ length: floorCount }, (_, idx) => {
         const f = idx + 1;
         const cnt = (d.spots || []).filter(s => s.floor <= f).length;
-        return `<option value="${f}">${f} tầng (${cnt} ô)</option>`;
+        return `<option value="${f}">${f} floor${f > 1 ? "s" : ""} (${cnt} bays)</option>`;
       }).join("");
       sel.value = String(Math.min(floorCount, d.policy?.activeFloorCount || floorCount));
     }
-    const activeFl = Math.min(floorCount, d.policy?.activeFloorCount || floorCount);
-    document.querySelectorAll("#floorTabs .floor-tab").forEach(b => {
-      b.classList.toggle("hidden", Number(b.dataset.floor) > activeFl);
-    });
-    if (appState.activeFloor > activeFl) {
-      setFloor(activeFl);
-    }
+    appState.activeFloor = 0;
+    if (twinCanvas) twinCanvas.setFloor(0);
   }
 
   function renderChrome(d) {
@@ -424,16 +475,17 @@
     const pill = $("engineStatusPill");
     if (pill) pill.classList.toggle("paused", !d.sim.running);
     if ($("engineStatusText")) {
-      $("engineStatusText").textContent = d.sim.running ? `Đang chạy · ${d.sim.speed}x` : "Đang tạm dừng";
+      $("engineStatusText").textContent = d.sim.running ? `Running · ${d.sim.speed}x` : "Paused";
     }
 
-    $("simToggleBtn").textContent = d.sim.running ? "Tạm dừng" : "Chạy mô phỏng";
+    $("simToggleBtn").textContent = d.sim.running ? "Pause" : "Run Simulation";
     $("simToggleBtn").classList.toggle("btn-danger", d.sim.running);
     $("simToggleBtn").classList.toggle("btn-primary", !d.sim.running);
 
     document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", Number(b.dataset.speed) === d.sim.speed));
     if (document.activeElement !== $("topScenarioSelect")) $("topScenarioSelect").value = d.sim.scenario;
     if (document.activeElement !== $("roleSelect")) $("roleSelect").value = d.policy.operatorRole;
+    applyRoleVisibility(d.policy.operatorRole);
     if (document.activeElement !== $("feeStrategySelect")) $("feeStrategySelect").value = d.policy.feeStrategy;
     if (document.activeElement !== $("allocStrategySelect")) $("allocStrategySelect").value = d.policy.allocationStrategy;
     if ($("evLoadStrategySelect") && document.activeElement !== $("evLoadStrategySelect") && d.policy.evLoadStrategy) {
@@ -445,7 +497,7 @@
     const dynBtn = $("dynamicPriceToggleBtn");
     if (dynBtn) {
       const dynOn = !!d.policy.dynamicPricingEnabled;
-      dynBtn.textContent = dynOn ? "Giá linh hoạt theo độ đông: Bật" : "Giá linh hoạt theo độ đông: Tắt";
+      dynBtn.textContent = dynOn ? "Dynamic Pricing: On" : "Dynamic Pricing: Off";
       dynBtn.classList.toggle("btn-eco-on", dynOn);
     }
     const activePreset = d.hardwareConfig?.basePreset || "CUSTOM";
@@ -454,7 +506,7 @@
       : activePreset;
     if ($("planSelect") && document.activeElement !== $("planSelect")) $("planSelect").value = activePreset;
     if ($("activePlanLabel")) {
-      $("activePlanLabel").textContent = prettyPlanName(d.hardwareConfig?.configName || "Tùy chỉnh");
+      $("activePlanLabel").textContent = prettyPlanName(d.hardwareConfig?.configName || "Custom");
     }
     document.querySelectorAll("[data-preset]").forEach(btn => btn.classList.toggle("active", btn.dataset.preset === draftPreset));
 
@@ -463,13 +515,13 @@
     const ecoBtn = $("ecoToggleBtn");
     ecoBtn.disabled = totalCfgFloors < 2;
     ecoBtn.textContent = totalCfgFloors < 2
-      ? "Tiết kiệm điện theo tầng (cần từ 2 tầng)"
+      ? "Floor Eco Mode (requires 2+ floors)"
       : (d.policy.floor3EcoMode
-        ? `Tiết kiệm điện tầng ${ecoFloorNum}: Bật`
-        : `Tiết kiệm điện tầng ${ecoFloorNum}: Tắt`);
+        ? `Floor ${ecoFloorNum} Eco Mode: On`
+        : `Floor ${ecoFloorNum} Eco Mode: Off`);
     ecoBtn.classList.toggle("btn-eco-on", !!d.policy.floor3EcoMode && totalCfgFloors >= 2);
 
-    // Đồng bộ cấu hình mô hình bãi xe trực tiếp (số tầng & nhóm khách)
+    // Sync live garage model (floors & customer groups)
     const activeFl = d.policy.activeFloorCount || 3;
     const enRes = d.policy.enableResident !== false;
     const enVip = d.policy.enableVip !== false;
@@ -511,21 +563,25 @@
     const hasRamp = (qtys.RAMP_ZONE_SENSOR || 0) >= floorCount || camCount >= totalSpots;
     const entrySec = Number(d.capabilities?.entryGateSeconds || 14.0);
     const detectText = camCount >= totalSpots
-      ? "tự báo đỗ sai toàn bãi"
-      : (camCount > 0 ? "tự báo khu trọng điểm" : "chưa tự báo đỗ sai");
+      ? "full-garage auto violation detection"
+      : (camCount > 0 ? "key-zone auto detection" : "manual violation check");
     el.innerHTML =
-      `Đang dùng: <strong>${esc(prettyPlanName(hw.configName))}</strong>` +
-      ` · ${totalSpots} ô · ${entryLanes}/${exitLanes} làn` +
-      ` · Cổng ~${entrySec.toFixed(1)}s/xe` +
-      ` · Đếm tầng: ${hasRamp ? "Có" : "Không"}` +
-      ` · Camera ô: ${camCount}/${totalSpots} (${detectText})` +
-      ` · Khóa sàn: ${lockCount}` +
-      ` · Sạc: ${evCount}`;
+      `Active: <strong>${esc(prettyPlanName(hw.configName))}</strong>` +
+      ` · ${totalSpots} bays · ${entryLanes}/${exitLanes} lanes` +
+      ` · Gate ~${entrySec.toFixed(1)}s/veh` +
+      ` · Floor Counter: ${hasRamp ? "Yes" : "No"}` +
+      ` · Bay Camera: ${camCount}/${totalSpots} (${detectText})` +
+      ` · Floor Locks: ${lockCount}` +
+      ` · EV Chargers: ${evCount}`;
   }
 
   function renderGuidedRunBar(d) {
     const bar = $("guidedRunBar");
     if (!bar) return;
+    if ((d.policy?.operatorRole || "OPERATOR") !== "ADMIN") {
+      bar.classList.add("hidden");
+      return;
+    }
     const g = d.sim?.guidedRun;
     if (!g || (!g.active && !g.completed)) {
       bar.classList.add("hidden");
@@ -542,27 +598,107 @@
     const dismissBtn = $("guidedDismissBtn");
 
     if (g.active) {
-      titleEl.textContent = `Đang mô phỏng 1 ngày vận hành — ${prettyPlanName(g.configName)}`;
-      metaEl.textContent = `${g.progressPct || 0}% · ${Number(g.elapsedHours || 0).toFixed(1)} / ${g.targetHours || 12} giờ`;
+      titleEl.textContent = `Simulating 1 operating day - ${prettyPlanName(g.configName)}`;
+      metaEl.textContent = `${g.progressPct || 0}% · ${Number(g.elapsedHours || 0).toFixed(1)} / ${g.targetHours || 12} hrs`;
       fillEl.style.width = `${Math.min(100, Math.max(4, g.progressPct || 0))}%`;
-      cntEl.textContent = `Xe đã phục vụ: ${g.liveServed || 0} · Bỏ hàng: ${g.liveBalked || 0} · Sạc điện: ${Number(g.liveEvKwh || 0).toFixed(1)} kWh · Doanh thu tạm: ${fmtVnd(g.liveRevenue || 0)}`;
+      cntEl.textContent = `Served: ${g.liveServed || 0} · Balked: ${g.liveBalked || 0} · EV Energy: ${Number(g.liveEvKwh || 0).toFixed(1)} kWh · Est. Revenue: ${fmtVnd(g.liveRevenue || 0)}`;
       finishBtn.classList.remove("hidden");
       viewBtn.classList.add("hidden");
       dismissBtn.classList.add("hidden");
     } else {
-      titleEl.textContent = `Hoàn tất minh họa sơ đồ + dự toán 12 ngày (Lần #${g.completedRunId || ""})`;
-      metaEl.textContent = `100% · ${g.targetHours || 12} / ${g.targetHours || 12} giờ`;
+      titleEl.textContent = `Completed live demo + 12-day projection (Run #${g.completedRunId || ""})`;
+      metaEl.textContent = `100% · ${g.targetHours || 12} / ${g.targetHours || 12} hrs`;
       fillEl.style.width = "100%";
-      cntEl.textContent = `Xe đã phục vụ: ${g.liveServed || 0} · Bỏ hàng: ${g.liveBalked || 0} · Sạc điện: ${Number(g.liveEvKwh || 0).toFixed(1)} kWh · Doanh thu tạm: ${fmtVnd(g.liveRevenue || 0)}`;
+      cntEl.textContent = `Served: ${g.liveServed || 0} · Balked: ${g.liveBalked || 0} · EV Energy: ${Number(g.liveEvKwh || 0).toFixed(1)} kWh · Est. Revenue: ${fmtVnd(g.liveRevenue || 0)}`;
       finishBtn.classList.add("hidden");
       viewBtn.classList.remove("hidden");
       dismissBtn.classList.remove("hidden");
     }
   }
 
+  function renderGateGuardPanel(d) {
+    const btn = $("toggleManualGateBtn");
+    const countBadge = $("gatePendingCount");
+    const list = $("gateGuardList");
+    const tabEn = $("gateTabEntry");
+    const tabEx = $("gateTabExit");
+    if (!btn || !countBadge || !list) return;
+    const manual = !!d.sim?.manualGateMode;
+    btn.textContent = manual ? "Manual (1x)" : "Auto";
+    btn.classList.toggle("btn-primary", manual);
+    btn.classList.toggle("btn-outline", !manual);
+
+    const checks = d.sim?.pendingGateChecks || [];
+    const entryChecks = checks.filter(c => c.direction === "ENTRY");
+    const exitChecks = checks.filter(c => c.direction === "EXIT");
+    countBadge.textContent = `${checks.length} waiting`;
+    countBadge.className = `badge ${checks.length > 0 ? "badge-amber" : "badge-neutral"}`;
+    if (tabEn) tabEn.textContent = `Entry Gate (${entryChecks.length})`;
+    if (tabEx) tabEx.textContent = `Exit Gate (${exitChecks.length})`;
+
+    const activeTab = appState.activeGateTab || "ENTRY";
+    if (tabEn) { tabEn.classList.toggle("active", activeTab === "ENTRY"); tabEn.setAttribute("aria-selected", String(activeTab === "ENTRY")); }
+    if (tabEx) { tabEx.classList.toggle("active", activeTab === "EXIT"); tabEx.setAttribute("aria-selected", String(activeTab === "EXIT")); }
+
+    const visibleChecks = activeTab === "ENTRY" ? entryChecks : exitChecks;
+    const sig = `${manual}|${activeTab}|` + JSON.stringify(visibleChecks.map(c => [c.entityId, c.severity, c.issue, c.canApprove, c.feeEstimate]));
+    if (sig === appState.lastGateSig) return;
+    appState.lastGateSig = sig;
+
+    if (!manual && visibleChecks.length === 0) {
+      list.innerHTML = `<div class="gate-empty">Auto mode is active. Click <b>Auto</b> above to switch to manual barrier approval.</div>`;
+      return;
+    }
+    if (visibleChecks.length === 0) {
+      list.innerHTML = `<div class="gate-empty">No vehicles waiting at ${activeTab === "ENTRY" ? "entry" : "exit"} gate.</div>`;
+      return;
+    }
+    list.innerHTML = visibleChecks.map(c => {
+      const isEntry = c.direction === "ENTRY";
+      const dirLabel = `LANE ${c.lane}`;
+      const idInfo = c.cardId ? ` · Card: <b>${esc(c.cardId)}</b>` : (c.bookingCode ? ` · Code: <b>${esc(c.bookingCode)}</b>` : "");
+      const evInfo = c.electric && !isEntry ? ` · Pin ${c.evPct}% (${c.evKwh} kWh)` : "";
+      const feeInfo = !isEntry ? ` · Est. Fee: <b>${fmtVnd(c.feeEstimate || 0)}</b>` : "";
+      const okLabel = isEntry ? "Approve & Open" : (c.vehicleLocked ? "Admin Unlock & Release" : "Collect & Open");
+      const noLabel = isEntry ? "Deny Entry" : "Hold Vehicle";
+      return `<div class="gate-card ${esc(c.severity)}">
+        <div class="gate-card-top">
+          <span class="badge ${isEntry ? "badge-blue" : "badge-amber"}">${dirLabel}</span>
+          <span class="gate-card-plate mono">${esc(c.plate)}</span>
+        </div>
+        <div class="gate-card-meta">
+          ${esc(c.vehicleType)}${c.electric ? " (EV)" : ""} · ${esc(c.customerLabel)}${idInfo}<br/>
+          Bay: <b class="mono">${esc(c.spotId || "Auto")}</b>${evInfo}${feeInfo}
+        </div>
+        <div class="gate-card-issue">${esc(String(c.issue || "").replace(/\s*—\s*/g, ": "))}</div>
+        <div class="gate-card-actions">
+          <button class="btn btn-primary btn-sm" type="button" data-gate-approve="${c.entityId}" ${c.canApprove ? "" : "disabled"}>${c.canApprove ? okLabel : "Admin unlock required"}</button>
+          <button class="btn btn-outline btn-sm" type="button" data-gate-reject="${c.entityId}">${noLabel}</button>
+        </div>
+      </div>`;
+    }).join("");
+
+    list.querySelectorAll("[data-gate-approve]").forEach(b => b.addEventListener("click", async () => {
+      try {
+        const res = await ParkApi.post("/api/gate/decision", { entityId: Number(b.dataset.gateApprove), approve: true });
+        toast(String(res.message || "").replace(/\s*—\s*/g, ": "), res.ok ? "ok" : "err");
+        if (res.formattedReceipt) { $("receiptPre").textContent = res.formattedReceipt; openModal("receiptModal"); }
+        pollState();
+      } catch (err) { toast(err.message, "err"); }
+    }));
+    list.querySelectorAll("[data-gate-reject]").forEach(b => b.addEventListener("click", async () => {
+      try {
+        const res = await ParkApi.post("/api/gate/decision", { entityId: Number(b.dataset.gateReject), approve: false });
+        toast(String(res.message || "").replace(/\s*—\s*/g, ": "), "warn");
+        pollState();
+      } catch (err) { toast(err.message, "err"); }
+    }));
+  }
+
   function renderTwinOverview(d) {
     renderPlanCapBar(d);
     renderGuidedRunBar(d);
+    renderGateGuardPanel(d);
     const st = d.stats;
     const activeFl = d.policy?.activeFloorCount || 3;
     if (activeFl < 3 && d.spots) {
@@ -571,28 +707,28 @@
       const openUsed = openSpots.length - openAvail;
       const openPct = openSpots.length ? Math.round((openUsed * 100) / openSpots.length) : 0;
       $("kpiAvailable").textContent = `${openAvail} / ${openSpots.length}`;
-      $("kpiOccMeta").textContent = `${openPct}% đang sử dụng (${activeFl} tầng mở)`;
+      $("kpiOccMeta").textContent = `${openPct}% occupied (${activeFl} floor${activeFl > 1 ? "s" : ""} open)`;
     } else {
       $("kpiAvailable").textContent = `${st.availableSpots} / ${st.totalSpots}`;
-      $("kpiOccMeta").textContent = `${st.occupancyRate.toFixed(0)}% đang sử dụng`;
+      $("kpiOccMeta").textContent = `${st.occupancyRate.toFixed(0)}% occupied`;
     }
     $("kpiRevenue").textContent = fmtVnd(st.totalRevenue);
-    $("kpiAccruedMeta").textContent = `Tạm tính xe đang gửi: ${fmtVnd(st.unbilledAccruedRevenue || 0)}`;
+    $("kpiAccruedMeta").textContent = `Accrued active stays: ${fmtVnd(st.unbilledAccruedRevenue || 0)}`;
     if ($("kpiSurgeMeta")) {
       const dynOn = !!d.policy?.dynamicPricingEnabled;
       $("kpiSurgeMeta").classList.toggle("hidden", !dynOn);
       if (dynOn) {
-        $("kpiSurgeMeta").textContent = `Giá linh hoạt: ×${Number(d.policy.surgeMultiplier || 1).toFixed(1)}`;
+        $("kpiSurgeMeta").textContent = `Dynamic pricing: ×${Number(d.policy.surgeMultiplier || 1).toFixed(1)}`;
       }
     }
 
     const z = d.zoneSummary;
     if (z) {
       const evFull = z.evCarTotal > 0 && z.evCarUsed >= z.evCarTotal;
-      $("kpiEvStatus").textContent = `${z.evCarUsed} / ${z.evCarTotal} ô`;
+      $("kpiEvStatus").textContent = `${z.evCarUsed} / ${z.evCarTotal} bays`;
       $("kpiEvMeta").textContent = evFull
-        ? `Đã hết trụ trống${z.evOverflowCount ? ` (${z.evOverflowCount} xe đỗ thường)` : ""}`
-        : `Còn ${Math.max(0, z.evCarTotal - z.evCarUsed)} trụ trống tại tầng 2`;
+        ? `All chargers full${z.evOverflowCount ? ` (${z.evOverflowCount} in regular bays)` : ""}`
+        : `${Math.max(0, z.evCarTotal - z.evCarUsed)} chargers free on Floor 2`;
       $("evMetricCell").classList.toggle("ev-full", evFull);
       $("quickAddDcBtn").classList.toggle("hidden", !evFull);
     }
@@ -600,17 +736,22 @@
       const p = d.evPower;
       $("kpiEvPowerMeta").classList.toggle("throttled", !!p.throttled);
       $("kpiEvPowerMeta").textContent = p.throttled
-        ? `Tải: ${p.totalAllocatedKw} / ${p.maxSubstationKw} kW (chia tải)`
-        : `Tải: ${p.totalAllocatedKw} / ${p.maxSubstationKw} kW`;
+        ? `Load: ${p.totalAllocatedKw} / ${p.maxSubstationKw} kW (balanced)`
+        : `Load: ${p.totalAllocatedKw} / ${p.maxSubstationKw} kW`;
     }
 
     const totalFloors = Math.max(1, Math.min(6, d.garageScale?.floorCount || 3));
+    const activeFlCount = Math.min(totalFloors, d.policy?.activeFloorCount || totalFloors);
+    let allAvail = 0, allTotal = 0;
     for (let f = 1; f <= totalFloors; f++) {
       const floorSpots = d.spots.filter(s => s.floor === f);
       const avail = floorSpots.filter(s => s.status === "AVAILABLE" && !s.parkedCount).length;
+      if (f <= activeFlCount) { allAvail += avail; allTotal += floorSpots.length; }
       const badge = $(`f${f}Count`);
-      if (badge) badge.textContent = `trống ${avail}/${floorSpots.length}`;
+      if (badge) badge.textContent = `open ${avail}/${floorSpots.length}`;
     }
+    const allBadge = $("f0Count");
+    if (allBadge) allBadge.textContent = `open ${allAvail}/${allTotal}`;
 
     const tone = d.sim.lastDecision?.tone || "info";
     $("statusLine").className = `status-line ${tone}`;
@@ -623,26 +764,28 @@
       appState.lastLogSig = logSig;
       $("liveLogFeed").innerHTML = logs.slice(0, 30).map(l =>
         `<div class="log-item log-${esc(l.level)}"><span class="log-dot"></span><div><span class="log-time">${esc(l.time)}</span>${esc(l.message)}</div></div>`
-      ).join("") || `<div style="color:#64748b;font-size:12.5px;">Chưa có sự kiện nào.</div>`;
+      ).join("") || `<div style="color:#64748b;font-size:12.5px;">No events yet.</div>`;
     }
   }
 
   function renderPnlSummary(d) {
     const p = d.pnl;
     $("pnlGross").textContent = fmtVnd(p.grossRevenue);
-    $("pnlHours").textContent = `${d.simulatedHours} giờ mô phỏng`;
+    $("pnlHours").textContent = `${d.simulatedHours} simulated hours`;
     $("pnlOpex").textContent = fmtVnd(p.totalOpex);
     const ecoFloorNum = d.policy?.ecoFloorNumber || Math.max(2, d.policy?.activeFloorCount || 3);
-    $("pnlEcoSaved").textContent = `Tiết kiệm điện tầng ${ecoFloorNum}: ${fmtVnd(p.ecoSaved)}`;
+    $("pnlEcoSaved").textContent = `Floor ${ecoFloorNum} Eco saved: ${fmtVnd(p.ecoSaved)}`;
     $("pnlNet").textContent = fmtVnd(p.netProfit);
     $("pnlNet").classList.toggle("accent-emerald", p.netProfit >= 0);
     $("pnlNet").classList.toggle("accent-red", p.netProfit < 0);
-    $("pnlMargin").textContent = `Biên lợi nhuận: ${p.marginPct}%`;
+    $("pnlMargin").textContent = `Profit margin: ${p.marginPct}%`;
 
+    const pnlDiff = Math.round((p.grossRevenue - p.totalOpex) - p.netProfit);
+    const leakText = Math.abs(pnlDiff) > 0 ? ` · Deductions/other: <b>${fmtVnd(pnlDiff)}</b>` : "";
     $("opexBreakdownText").innerHTML =
-      `Chi tiết chi phí vận hành: Nhân sự <b>${fmtVnd(p.staffingCost)}</b> · Điện hầm <b>${fmtVnd(p.floorElectricityCost)}</b> · ` +
-      `Điện sạc xe <b>${fmtVnd(p.evElectricityCogs)}</b> · Bảo trì thiết bị <b>${fmtVnd(p.hardwareOpexCost)}</b> · ` +
-      `Phí thanh toán <b>${fmtVnd(p.gatewayCost)}</b>`;
+      `Costs: Staffing <b>${fmtVnd(p.staffingCost)}</b> · Lighting <b>${fmtVnd(p.floorElectricityCost)}</b> · ` +
+      `EV Energy <b>${fmtVnd(p.evElectricityCogs)}</b> · Maintenance <b>${fmtVnd(p.hardwareOpexCost)}</b> · ` +
+      `Payment fees <b>${fmtVnd(p.gatewayCost)}</b>${leakText}`;
   }
 
   function setFloor(floor) {
@@ -656,19 +799,8 @@
   }
 
   // ------------------------------------------------------- Device Table
-  function populateTrialDeviceSelect() {
-    if (!appState.server) return;
-    const sel = $("trialDeviceSelect");
-    if (sel.options.length > 0) return;
-    sel.innerHTML = appState.server.deviceCatalog.map(d =>
-      `<option value="${esc(d.key)}">${esc(prettyDeviceName(d.name))}</option>`
-    ).join("");
-    sel.value = "EV_CHARGER_DC_FAST";
-  }
-
   function renderDeviceTable() {
     if (!appState.server || !appState.workingConfig) return;
-    populateTrialDeviceSelect();
     const cfg = appState.workingConfig;
     const body = $("bomTableBody");
     body.innerHTML = appState.server.deviceCatalog.map(dev => {
@@ -680,9 +812,9 @@
         <td><strong>${esc(prettyDeviceName(dev.name))}</strong><span class="dev-sub">${esc(prettyDeviceImpact(dev.impact))}</span></td>
         <td class="center">
           <div class="stepper">
-            <button type="button" class="qty-dec" data-key="${esc(dev.key)}" aria-label="Giảm">-</button>
+            <button type="button" class="qty-dec" data-key="${esc(dev.key)}" aria-label="Decrease">-</button>
             <input type="number" class="qty-val tabular" min="0" max="1000" data-key="${esc(dev.key)}" value="${qty}" />
-            <button type="button" class="qty-inc" data-key="${esc(dev.key)}" aria-label="Tăng">+</button>
+            <button type="button" class="qty-inc" data-key="${esc(dev.key)}" aria-label="Increase">+</button>
           </div>
         </td>
         <td class="right"><input type="number" class="inline-num capex-val" min="0" step="0.5" data-key="${esc(dev.key)}" value="${capexMil}" /></td>
@@ -715,7 +847,7 @@
   function markConfigDirty(changedKey) {
     appState.configDirty = true;
     appState.workingConfig.basePreset = null;
-    appState.workingConfig.configName = "Tùy chỉnh";
+    appState.workingConfig.configName = "Custom";
     if (changedKey) {
       const row = document.querySelector(`tr[data-key="${changedKey}"]`);
       if (row) {
@@ -734,10 +866,10 @@
     const totalMaint = Object.keys(cfg.quantities).reduce((s, k) => s + (cfg.quantities[k] || 0) * (cfg.unitMonthlyMaint[k] || 0), 0);
     $("hwTotalCapex").textContent = fmtVnd(totalCapex);
     const stale = isDraftStale();
-    $("hwConfigName").textContent = prettyPlanName(cfg.configName) + (stale ? " (chưa mô phỏng)" : "");
+    if ($("hwConfigName")) $("hwConfigName").textContent = prettyPlanName(cfg.configName) + (stale ? " (not simulated)" : "");
     const activeDraftPreset = cfg.basePreset || "CUSTOM";
     document.querySelectorAll("[data-preset]").forEach(btn => btn.classList.toggle("active", btn.dataset.preset === activeDraftPreset));
-    $("hwMaintMeta").textContent = `Bảo trì ước tính: ${fmtMil(totalMaint)}/tháng`;
+    if ($("hwMaintMeta")) $("hwMaintMeta").textContent = `Est. maint.: ${fmtMil(totalMaint)}/mo`;
     if ($("simStaleBanner")) $("simStaleBanner").classList.toggle("hidden", !stale);
 
     const netEl = $("hwLiveNet");
@@ -746,21 +878,21 @@
     if (!stale && matched && matched.financial) {
       netEl.classList.remove("metric-pending");
       payEl.classList.remove("metric-pending");
-      netEl.textContent = `${fmtMil(matched.financial.monthlyNet)}/tháng`;
+      netEl.textContent = `${fmtMil(matched.financial.monthlyNet)}/mo`;
       netEl.classList.toggle("accent-emerald", matched.financial.monthlyNet >= 0);
       netEl.classList.toggle("accent-red", matched.financial.monthlyNet < 0);
       payEl.textContent = totalCapex === 0
-        ? "Không tốn đầu tư"
+        ? "Zero CapEx"
         : (matched.financial.paybackMonths >= 999
-          ? "Chưa hoàn vốn"
-          : `${Number(matched.financial.paybackMonths).toFixed(1)} tháng`);
-      $("hwMaintMeta").textContent = `Theo lần mô phỏng #${matched.runId} · Bảo trì ${fmtMil(totalMaint)}/tháng`;
+          ? "Not recovered"
+          : `${Number(matched.financial.paybackMonths).toFixed(1)} mo`);
+      if ($("hwMaintMeta")) $("hwMaintMeta").textContent = `From Run #${matched.runId} · Maint. ${fmtMil(totalMaint)}/mo`;
     } else {
       netEl.classList.add("metric-pending");
       netEl.classList.remove("accent-emerald", "accent-red");
-      netEl.textContent = "Chưa mô phỏng";
+      netEl.textContent = "Not simulated";
       payEl.classList.add("metric-pending");
-      payEl.textContent = "Chờ mô phỏng";
+      payEl.textContent = "Pending";
     }
 
     const totalLanes = params.entryLanes + params.exitLanes;
@@ -777,9 +909,11 @@
       const fastB = Math.min(1, (cfg.quantities.HIGH_SPEED_BARRIER || 0) / totalLanes);
       entrySec = Math.max(2.8, Math.min(15, 14 - 6.2 * lpr - 2.6 * rfid - 2.0 * fastB));
     }
-    $("hwGateSpeed").textContent = gateDevices === 0
-      ? `Vận hành thủ công: ~${entrySec.toFixed(1)} giây/xe`
-      : `Thời gian qua cổng: ~${entrySec.toFixed(1)} giây/xe`;
+    if ($("hwGateSpeed")) {
+      $("hwGateSpeed").textContent = gateDevices === 0
+        ? `Manual gate: ~${entrySec.toFixed(1)} s/veh`
+        : `Avg gate time: ~${entrySec.toFixed(1)} s/veh`;
+    }
 
     const evNote = $("evTransformerNote");
     if (evNote) {
@@ -789,7 +923,7 @@
       const limitKw = Math.round(params.evSubstationLimitKw || 120);
       if (totalEvKw > limitKw) {
         evNote.classList.remove("hidden");
-        evNote.textContent = `Tổng công suất sạc dự kiến ${totalEvKw} kW vượt công suất trạm điện đã nhập (${limitKw} kW) — hãy tăng công suất trạm trong mục Tùy chỉnh quy mô hoặc dự trù kinh phí nâng cấp trạm biến áp.`;
+        evNote.textContent = `Total peak EV demand (${totalEvKw} kW) exceeds substation limit (${limitKw} kW). Increase the substation limit in Customize Scale or budget a transformer upgrade.`;
       } else {
         evNote.classList.add("hidden");
       }
@@ -806,13 +940,13 @@
     const params = currentSimParams();
     if (mode === "VISUAL" && appState.server) {
       const gs = appState.server.garageScale || {};
-      const activeVehicles = (appState.server.activeSessions || []).length;
+      const activeVehicles = appState.server.stats?.activeVehicles || 0;
       const layoutChanges = (params.totalSpots !== (gs.totalSpots || 60))
         || (params.floorCount !== (gs.floorCount || 3));
       if (activeVehicles > 0 && layoutChanges) {
         const ok = window.confirm(
-          `Hiện đang có ${activeVehicles} xe gửi trong bãi.\n` +
-          `Thay đổi quy mô sang ${params.totalSpots} ô · ${params.floorCount} tầng sẽ đặt lại danh sách xe đang đỗ trên sơ đồ. Tiếp tục?`
+          `There are currently ${activeVehicles} vehicles inside the garage.\n` +
+          `Resizing to ${params.totalSpots} bays · ${params.floorCount} floors will reset parked vehicles on the map. Continue?`
         );
         if (!ok) return;
       }
@@ -828,8 +962,9 @@
       if (mode === "VISUAL") {
         appState.configDirty = false;
         switchView("twin");
-        await pollState();
-        toast(res.message || "Đang chạy mô phỏng 1 ngày vận hành trên sơ đồ...", "ok");
+        await pollState(true);
+        syncWorkingConfigFromServer(true);
+        toast(res.message || "Running 1-day visual simulation on the map...", "ok");
       } else {
         if (res.run) {
           appState.latestSimRun = res.run;
@@ -839,7 +974,7 @@
         if (Array.isArray(res.history)) appState.simulationRuns = res.history;
         updateHardwareSummary();
         renderAnalyticsView();
-        toast(res.message || `Đã hoàn tất lần mô phỏng #${res.run?.runId}.`, "ok");
+        toast(res.message || `Completed simulation Run #${res.run?.runId}.`, "ok");
       }
     } catch (err) {
       toast(err.message, "err");
@@ -860,11 +995,11 @@
         $("analyticsStaleActions").classList.toggle("hidden", !stale);
       }
       if (stale) {
-        bannerText.innerHTML = `Cấu hình thiết bị hoặc đơn giá đã thay đổi và chưa chạy mô phỏng.${activeRun ? ` Đang tạm hiển thị <strong>Lần mô phỏng #${activeRun.runId}</strong>.` : ""}`;
+        bannerText.innerHTML = `Hardware or pricing changed since the last simulation.${activeRun ? ` Showing previous <strong>Run #${activeRun.runId}</strong>.` : ""}`;
       } else if (activeRun) {
-        bannerText.innerHTML = `Dữ liệu từ <strong>Lần mô phỏng #${activeRun.runId}</strong> · ${esc(prettyPlanName(activeRun.configName))} · ${esc(activeRun.modeLabel)} · ${esc(activeRun.time)}`;
+        bannerText.innerHTML = `Data from <strong>Run #${activeRun.runId}</strong> · ${esc(prettyPlanName(activeRun.configName))} · ${esc(activeRun.modeLabel)} · ${esc(activeRun.time)}`;
       } else {
-        bannerText.textContent = "Chưa có lần mô phỏng nào. Nhấn Mô phỏng nhanh hoặc Mô phỏng trên sơ đồ ở mục Thiết bị & Chi phí.";
+        bannerText.textContent = "No simulation runs yet. Click Fast Simulation or Visual Simulation in Hardware & Costs.";
       }
     }
 
@@ -876,24 +1011,33 @@
     const histBody = $("simHistoryTableBody");
     if (!histBody) return;
     if (runs.length === 0) {
-      histBody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#64748b;">Chưa có lần mô phỏng nào được lưu.</td></tr>`;
+      histBody.innerHTML = `<tr><td colspan="9" style="text-align:center;color:#64748b;">No saved simulation runs yet.</td></tr>`;
       return;
     }
     const selId = appState.selectedRunDetail?.runId || appState.latestSimRun?.runId;
     histBody.innerHTML = runs.map(r => {
       const isSel = r.runId === selId;
+      const summaryEn = String(r.configSummary || "")
+        .replace(/(\d+)\s*ô/g, "$1 bays")
+        .replace(/(\d+)\s*tầng/g, "$1 floors")
+        .replace(/làn/g, "lanes")
+        .replace(/trạm\s*/g, "")
+        .replace(/camera bays/g, "cameras")
+        .replace(/camera ô/g, "cameras")
+        .replace(/khóa sàn/g, "locks")
+        .replace(/điểm\/trụ sạc/g, "chargers");
       return `<tr class="${isSel ? "row-selected-run" : ""}">
-        <td><strong>#${r.runId}</strong><span class="dev-sub">${esc(r.mode === "VISUAL" ? "Trên sơ đồ" : "Nhanh 12 ngày")}</span></td>
-        <td><strong>${esc(prettyPlanName(r.configName))}</strong><span class="dev-sub">${esc(r.configSummary || "")}</span></td>
+        <td><strong>#${r.runId}</strong><span class="dev-sub">${esc(r.mode === "VISUAL" ? "Live Visual" : "Fast 12-day")}</span></td>
+        <td><strong>${esc(prettyPlanName(r.configName))}</strong><span class="dev-sub">${esc(summaryEn)}</span></td>
         <td class="right tabular">${fmtMil(r.capex)}</td>
         <td class="right tabular">${r.servedPerDay} / <span class="${r.balkedPerDay > 0 ? "accent-amber" : ""}">${r.balkedPerDay}</span></td>
-        <td class="right tabular">${Number(r.evKwhPerDay || 0).toFixed(1)} kWh</td>
+        <td class="right tabular">${Number(r.evKwhPerDay || 0).toFixed(1)}\u00A0kWh</td>
         <td class="right tabular">${fmtMil(r.monthlyOpex)}</td>
         <td class="right tabular"><strong class="${r.monthlyNet >= 0 ? "accent-emerald" : "accent-red"}">${fmtMil(r.monthlyNet)}</strong></td>
-        <td class="right tabular">${r.paybackMonths >= 999 ? "—" : `${Number(r.paybackMonths).toFixed(1)} th`}</td>
+        <td class="right tabular">${r.paybackMonths >= 999 ? "-" : `${Number(r.paybackMonths).toFixed(1)}\u00A0mo`}</td>
         <td class="center">${isSel
-          ? `<span class="badge badge-blue">Đang xem</span>`
-          : `<button class="btn btn-outline btn-sm" data-view-run="${r.runId}" type="button">Xem</button>`}</td>
+          ? `<span class="badge-static">Viewing</span>`
+          : `<button class="btn btn-outline btn-sm" data-view-run="${r.runId}" type="button">View</button>`}</td>
       </tr>`;
     }).join("");
 
@@ -910,7 +1054,7 @@
       appState.selectedRunId = runId;
       appState.selectedRunDetail = appState.latestSimRun;
       switchAnalyticsTab("overview");
-      toast(`Đang xem dữ liệu Lần mô phỏng #${runId}.`, "ok");
+      toast(`Viewing data from Run #${runId}.`, "ok");
       return;
     }
     try {
@@ -920,7 +1064,7 @@
         appState.selectedRunId = runId;
         appState.selectedRunDetail = found;
         switchAnalyticsTab("overview");
-        toast(`Đang xem dữ liệu Lần mô phỏng #${runId}.`, "ok");
+        toast(`Viewing data from Run #${runId}.`, "ok");
       }
     } catch (err) {
       toast(err.message, "err");
@@ -937,37 +1081,48 @@
     const fin = run.financial || {};
 
     if ($("analyticsScaleMeta")) {
-      $("analyticsScaleMeta").textContent = `Lần mô phỏng #${run.runId} · ${p.totalSpots} ô · ${p.floorCount} tầng · ${p.entryLanes} làn vào / ${p.exitLanes} làn ra · ${p.evSharePct}% xe điện`;
+      $("analyticsScaleMeta").textContent = `Run #${run.runId} · ${p.totalSpots} bays · ${p.floorCount} floors · ${p.entryLanes} entry / ${p.exitLanes} exit lanes · ${p.evSharePct}% EV`;
     }
     if ($("opEvidenceSubtitle")) {
       $("opEvidenceSubtitle").textContent =
-        `Trung bình mỗi ngày qua ${op.simulatedDays || 12} ngày mô phỏng — mọi khoản thu và chi phí bên dưới đều tính từ các con số này`;
+        `Daily average over ${op.simulatedDays || 12} simulated days. All revenue and cost metrics above derive from these numbers.`;
     }
-    if ($("opServed")) $("opServed").textContent = `${op.servedPerDay ?? "—"} lượt/ngày`;
+    if ($("opServed")) $("opServed").textContent = `${op.servedPerDay ?? "—"} visits/day`;
     if ($("opServedMeta")) $("opServedMeta").textContent =
-      `Bỏ hàng: ${op.balkedPerDay ?? 0} · Hết ô: ${op.rejectedPerDay ?? 0} · Chờ TB: ${Number(op.avgWaitSec || 0).toFixed(1)}s`;
-    if ($("opEvSessions")) $("opEvSessions").textContent = `${op.evSessionsPerDay ?? 0} lượt/ngày`;
+      `Balked: ${op.balkedPerDay ?? 0} · Full: ${op.rejectedPerDay ?? 0} · Avg wait: ${Number(op.avgWaitSec || 0).toFixed(1)}s`;
+    if ($("opEvSessions")) $("opEvSessions").textContent = `${op.evSessionsPerDay ?? 0} visits/day`;
     if ($("opEvMeta")) $("opEvMeta").textContent =
-      `Điện sạc: ${Number(op.evKwhPerDay || 0).toFixed(1)} kWh/ngày · Vốn điện: ${fmtMil(fin.evCogs || 0)}/tháng`;
-    if ($("opViolations")) $("opViolations").textContent = `Bắt ${op.violationsCaughtPerDay ?? 0} ca/ngày`;
+      `Energy: ${Number(op.evKwhPerDay || 0).toFixed(1)}\u00A0kWh/day · Cost: ${fmtMil(fin.evCogs || 0)}/mo`;
+    if ($("opViolations")) $("opViolations").textContent = `${op.violationsCaughtPerDay ?? 0} caught/day`;
     if ($("opViolationsMeta")) $("opViolationsMeta").textContent =
-      `Bỏ lọt: ${op.violationsMissedPerDay ?? 0} ca/ngày (do thiếu camera ô)`;
+      `Missed: ${op.violationsMissedPerDay ?? 0}/day (no bay camera)`;
     if ($("opOccupancy")) $("opOccupancy").textContent = `${Number(op.avgOccPct || 0).toFixed(1)}%`;
     if ($("opOccMeta")) $("opOccMeta").textContent =
-      `Cao điểm: ${Number(op.peakOccPct || 0).toFixed(1)}% · Nhân sự & điện: ${fmtMil((fin.staffCost || 0) + (fin.floorElecCost || 0))}/tháng`;
+      `Peak: ${Number(op.peakOccPct || 0).toFixed(1)}% · ${p.totalSpots} bays / ${p.floorCount} floors`;
 
     if ($("roiProjCapex")) {
       $("roiProjCapex").textContent = fmtVnd(run.capex || 0);
-      $("roiProjPlan").textContent = `${prettyPlanName(run.configName)} (Lần #${run.runId})`;
+      if ($("roiProjPlan")) $("roiProjPlan").textContent = `${prettyPlanName(run.configName)} (Run #${run.runId})`;
       const netEl = $("roiProjNet");
-      netEl.textContent = `${fmtMil(fin.monthlyNet || 0)}/tháng`;
+      netEl.textContent = `${fmtMil(fin.monthlyNet || 0)}/mo`;
       netEl.classList.toggle("accent-emerald", (fin.monthlyNet || 0) >= 0);
       netEl.classList.toggle("accent-red", (fin.monthlyNet || 0) < 0);
-      $("roiProjRevOpex").textContent = `Doanh thu ${fmtMil(fin.monthlyGross || 0)} · Vận hành ${fmtMil(fin.monthlyOpex || 0)}`;
+      const diffGap = Math.round(((fin.monthlyGross || 0) - (fin.monthlyOpex || 0)) - (fin.monthlyNet || 0));
+      if ($("roiProjRevOpex")) {
+        $("roiProjRevOpex").textContent = Math.abs(diffGap) > 50_000
+          ? `Rev ${fmtMil(fin.monthlyGross || 0)} - OpEx ${fmtMil(fin.monthlyOpex || 0)} - Deductions ${fmtMil(diffGap)}`
+          : `Revenue ${fmtMil(fin.monthlyGross || 0)} · OpEx ${fmtMil(fin.monthlyOpex || 0)}`;
+      }
       $("roiProjPayback").textContent = (run.capex || 0) === 0
-        ? "Không tốn đầu tư"
-        : ((fin.paybackMonths || 999) >= 999 ? "Chưa hoàn vốn" : `${Number(fin.paybackMonths).toFixed(1)} tháng`);
-      $("roiProjWait").textContent = `Chờ cổng trung bình: ~${Number(op.avgWaitSec || 0).toFixed(1)} giây/xe`;
+        ? "Zero CapEx"
+        : ((!Number.isFinite(fin.paybackMonths) || fin.paybackMonths >= 999)
+          ? "Not recovered"
+          : `${Number(fin.paybackMonths).toFixed(1)}\u00A0mo`);
+      if ($("roiProjWait")) {
+        $("roiProjWait").textContent = (run.capex || 0) > 0 && Number.isFinite(fin.paybackMonths) && fin.paybackMonths < 999
+          ? `CapEx ${fmtMil(run.capex || 0)} / Net ${fmtMil(fin.monthlyNet || 0)}`
+          : "Setup cost / monthly profit";
+      }
     }
 
     const comparisons = run.comparisons || [];
@@ -975,15 +1130,15 @@
       ParkCharts.renderCashflow($("cashflowChart"), comparisons);
       $("roiTableBody").innerHTML = comparisons.map(r => {
         const cls = r.isCustom ? "row-custom" : (r.recommended ? "row-best" : "");
-        const tag = r.recommended ? `<span class="badge badge-green">Đề xuất</span>`
-          : (r.isCustom ? `<span class="badge badge-blue">Lần #${run.runId}</span>` : `<span class="badge badge-neutral">Tham chiếu</span>`);
+        const tag = r.recommended ? `<span class="badge badge-green">Recommended</span>`
+          : (r.isCustom ? `<span class="badge badge-blue">Run #${run.runId}</span>` : `<span class="badge badge-neutral">Baseline</span>`);
         return `<tr class="${cls}">
           <td>${esc(prettyPlanName(r.configName))}</td>
           <td class="right tabular">${fmtMil(r.capex)}</td>
           <td class="right tabular">${fmtMil(r.monthlyGross)}</td>
           <td class="right tabular">${fmtMil(r.monthlyOpex)}</td>
           <td class="right tabular"><strong>${fmtMil(r.monthlyNet)}</strong></td>
-          <td class="right tabular">${r.paybackMonths >= 999 ? "—" : `${Number(r.paybackMonths).toFixed(1)} tháng`}</td>
+          <td class="right tabular">${r.paybackMonths >= 999 ? "—" : `${Number(r.paybackMonths).toFixed(1)} mo`}</td>
           <td>${tag}</td>
         </tr>`;
       }).join("");
@@ -1012,21 +1167,33 @@
         syncPhysicalSpots: true
       });
       appState.configDirty = false;
-      await pollState();
+      await pollState(true);
       syncWorkingConfigFromServer(true);
       renderDeviceTable();
       updateHardwareSummary();
       if (appState.activeView === "analytics") renderAnalyticsView();
-      toast(res.message || `Đã chuyển sang mức ${prettyPlanName(res.hardwareConfig.configName)}.`, "ok");
     } catch (err) {
       toast(err.message, "err");
-      pollState();
+      pollState(true);
     }
   }
 
   async function applyWorkingHardware() {
     try {
       const p = currentSimParams();
+      if (appState.server) {
+        const gs = appState.server.garageScale || {};
+        const activeVehicles = appState.server.stats?.activeVehicles || 0;
+        const layoutChanges = (p.totalSpots !== (gs.totalSpots || 60))
+          || (p.floorCount !== (gs.floorCount || 3));
+        if (activeVehicles > 0 && layoutChanges) {
+          const ok = window.confirm(
+            `There are currently ${activeVehicles} vehicles inside the garage.\n` +
+            `Resizing to ${p.totalSpots} bays · ${p.floorCount} floors will reset parked vehicles on the map. Continue?`
+          );
+          if (!ok) return;
+        }
+      }
       const cfg = {
         ...appState.workingConfig,
         projectName: $("projectNameInput").value,
@@ -1039,7 +1206,7 @@
         syncScaleInputsFromServer(res.garageScale);
       }
       toast(res.message, "ok");
-      await pollState();
+      await pollState(true);
       syncWorkingConfigFromServer(true);
     } catch (err) { toast(err.message, "err"); }
   }
@@ -1048,8 +1215,8 @@
     const wrap = $("planCompareTableWrap");
     openModal("planCompareModal");
     const p = currentSimParams();
-    $("planCompareMeta").textContent = `So sánh 4 gói chuẩn theo quy mô ${p.totalSpots} ô · ${p.floorCount} tầng · ${p.entryLanes} làn vào / ${p.exitLanes} làn ra · ${p.evSharePct}% xe điện`;
-    wrap.innerHTML = `<div style="color:#64748b;font-size:13px;padding:24px 0;text-align:center;">Đang tải bảng so sánh...</div>`;
+    $("planCompareMeta").textContent = `Compare 4 preset plans for ${p.totalSpots} bays · ${p.floorCount} floors · ${p.entryLanes} entry / ${p.exitLanes} exit lanes · ${p.evSharePct}% EV`;
+    wrap.innerHTML = `<div style="color:#64748b;font-size:13px;padding:24px 0;text-align:center;">Loading comparison table...</div>`;
     try {
       const res = await ParkApi.post("/api/hardware/plans", { params: p });
       const plans = res.plans || [];
@@ -1057,40 +1224,40 @@
         ? `<span class="cmp-check">✓</span> ${label ? esc(label) : ""}`
         : `<span class="cmp-dash">—</span>`;
       const rows = [
-        { group: "Hiệu quả đầu tư" },
-        { label: "Chi phí đầu tư", fn: pl => `<strong>${fmtMil(pl.capex)}</strong>` },
-        { label: "Lãi ròng dự kiến / tháng", fn: pl => `<strong class="${pl.monthlyNet >= 0 ? "accent-emerald" : "accent-red"}">${fmtMil(pl.monthlyNet)}</strong>` },
-        { label: "Thời gian hoàn vốn", fn: pl => pl.paybackMonths >= 999 ? "—" : `${pl.paybackMonths.toFixed(1)} tháng` },
-        { group: "Vận hành cổng & dẫn đường" },
-        { label: "Thời gian qua cổng", fn: pl => `~${pl.avgWaitSec.toFixed(1)} giây/xe` },
-        { label: "Camera nhận diện biển & thanh chắn nhanh", fn: pl => mark((pl.quantities.LPR_CAMERA || 0) > 0, `${pl.quantities.LPR_CAMERA || 0} cam · ${pl.quantities.HIGH_SPEED_BARRIER || 0} thanh chắn`) },
-        { label: "Cảm biến đếm xe theo tầng", fn: pl => mark((pl.quantities.RAMP_ZONE_SENSOR || 0) > 0, `${pl.quantities.RAMP_ZONE_SENSOR || 0} tầng`) },
-        { label: "Máy thanh toán trước", fn: pl => mark((pl.quantities.PAY_ON_FOOT_KIOSK || 0) > 0, `${pl.quantities.PAY_ON_FOOT_KIOSK || 0} máy`) },
-        { label: "Điều khiển đèn tiết kiệm điện", fn: pl => mark((pl.quantities.ECO_LIGHTING_CONTROLLER || 0) > 0, `${pl.quantities.ECO_LIGHTING_CONTROLLER || 0} bộ`) },
-        { group: "An ninh từng ô & sạc xe điện" },
-        { label: "Camera báo trống từng ô", fn: pl => mark((pl.quantities.PGS_SPOT_CAMERA || 0) > 0, `${pl.quantities.PGS_SPOT_CAMERA || 0}/${pl.totalSpots} ô`) },
-        { label: "Tự phát hiện đỗ sai & phụ thu", fn: pl => {
+        { group: "Financial Performance" },
+        { label: "Hardware CapEx", fn: pl => `<strong>${fmtMil(pl.capex)}</strong>` },
+        { label: "Est. Monthly Net Profit", fn: pl => `<strong class="${pl.monthlyNet >= 0 ? "accent-emerald" : "accent-red"}">${fmtMil(pl.monthlyNet)}</strong>` },
+        { label: "Payback Period", fn: pl => pl.paybackMonths >= 999 ? "—" : `${pl.paybackMonths.toFixed(1)} mo` },
+        { group: "Gate & Guidance" },
+        { label: "Avg Gate Time", fn: pl => `~${pl.avgWaitSec.toFixed(1)} s/veh` },
+        { label: "LPR Cameras & Fast Barriers", fn: pl => mark((pl.quantities.LPR_CAMERA || 0) > 0, `${pl.quantities.LPR_CAMERA || 0} cam · ${pl.quantities.HIGH_SPEED_BARRIER || 0} barriers`) },
+        { label: "Floor Counter Sensors", fn: pl => mark((pl.quantities.RAMP_ZONE_SENSOR || 0) > 0, `${pl.quantities.RAMP_ZONE_SENSOR || 0} floors`) },
+        { label: "Pay-on-Foot Kiosk", fn: pl => mark((pl.quantities.PAY_ON_FOOT_KIOSK || 0) > 0, `${pl.quantities.PAY_ON_FOOT_KIOSK || 0} kiosks`) },
+        { label: "ECO Lighting Controller", fn: pl => mark((pl.quantities.ECO_LIGHTING_CONTROLLER || 0) > 0, `${pl.quantities.ECO_LIGHTING_CONTROLLER || 0} units`) },
+        { group: "Bay Security & EV Charging" },
+        { label: "Per-Bay PGS Camera", fn: pl => mark((pl.quantities.PGS_SPOT_CAMERA || 0) > 0, `${pl.quantities.PGS_SPOT_CAMERA || 0}/${pl.totalSpots} bays`) },
+        { label: "Auto Violation Detection", fn: pl => {
           const cam = pl.quantities.PGS_SPOT_CAMERA || 0;
-          if (cam >= pl.totalSpots) return mark(true, "Toàn bãi");
-          if (cam > 0) return mark(true, "Khu trọng điểm");
-          return `<span class="cmp-dash">Thủ công</span>`;
+          if (cam >= pl.totalSpots) return mark(true, "Full garage");
+          if (cam > 0) return mark(true, "Key zones");
+          return `<span class="cmp-dash">Manual</span>`;
         }},
-        { label: "Khóa gập mặt đất (chống cướp chỗ)", fn: pl => mark((pl.quantities.SMART_FLOOR_LOCK || 0) > 0, `${pl.quantities.SMART_FLOOR_LOCK || 0} ô`) },
-        { label: "Sạc xe điện (xe máy / ô tô / nhanh)", fn: pl => {
+        { label: "Smart Floor Lock", fn: pl => mark((pl.quantities.SMART_FLOOR_LOCK || 0) > 0, `${pl.quantities.SMART_FLOOR_LOCK || 0} bays`) },
+        { label: "EV Chargers (moto / AC / DC)", fn: pl => {
           const moto = pl.quantities.EV_CHARGER_MOTO || 0;
           const ac = pl.quantities.EV_CHARGER_AC || 0;
           const dc = pl.quantities.EV_CHARGER_DC_FAST || 0;
           const parts = [];
-          if (moto > 0) parts.push(`${moto} xe máy`);
-          if (ac > 0) parts.push(`${ac} ô tô`);
+          if (moto > 0) parts.push(`${moto} moto`);
+          if (ac > 0) parts.push(`${ac} AC`);
           if (dc > 0) parts.push(`${dc} nhanh`);
-          return parts.length ? parts.join(" · ") : "Không lắp";
+          return parts.length ? parts.join(" · ") : "None";
         }}
       ];
 
       const headCols = plans.map(pl => {
-        const badge = pl.active ? `<span class="badge badge-blue">Đang dùng</span>`
-          : (pl.recommended ? `<span class="badge badge-green">Đề xuất</span>` : "");
+        const badge = pl.active ? `<span class="badge badge-blue">Active</span>`
+          : (pl.recommended ? `<span class="badge badge-green">Recommended</span>` : "");
         return `<th class="col-plan ${pl.active ? "col-active" : ""}"><strong>${esc(pl.name)}</strong>${badge}</th>`;
       }).join("");
 
@@ -1104,12 +1271,12 @@
       const actionRow = `<tr class="cmp-actions"><td></td>${plans.map(pl =>
         `<td class="col-plan ${pl.active ? "col-active" : ""}">${
           pl.active
-            ? `<button class="btn btn-outline btn-sm" disabled>Đang sử dụng</button>`
-            : `<button class="btn btn-primary btn-sm" data-pick-plan="${esc(pl.tier)}">Chọn mức này</button>`
+            ? `<button class="btn btn-outline btn-sm" disabled>Active</button>`
+            : `<button class="btn btn-primary btn-sm" data-pick-plan="${esc(pl.tier)}">Select Plan</button>`
         }</td>`
       ).join("")}</tr>`;
 
-      wrap.innerHTML = `<table class="data-table compare-table"><thead><tr><th>Tiêu chí so sánh</th>${headCols}</tr></thead><tbody>${bodyRows}${actionRow}</tbody></table>`;
+      wrap.innerHTML = `<table class="data-table compare-table"><thead><tr><th>Criteria</th>${headCols}</tr></thead><tbody>${bodyRows}${actionRow}</tbody></table>`;
       wrap.querySelectorAll("[data-pick-plan]").forEach(b => b.addEventListener("click", async () => {
         closeModal("planCompareModal");
         await applyPlanPreset(b.dataset.pickPlan);
@@ -1130,9 +1297,9 @@
       const box = $("marginalResultBox");
       box.className = "marginal-result " + (m.deltaMonthlyNet > 0 && m.paybackMonths <= 24 ? "good" : (m.deltaMonthlyNet > 0 ? "warn" : "bad"));
       box.innerHTML =
-        `Thêm <strong>${m.deltaQty} ${esc(prettyDeviceName(m.deviceName))}</strong>: ` +
-        `chi phí <strong>+${fmtMil(m.addedCapex)}</strong> · lợi nhuận <strong>${m.deltaMonthlyNet >= 0 ? "+" : ""}${fmtMil(m.deltaMonthlyNet)}/tháng</strong> · ` +
-        `hoàn vốn riêng: <strong>${m.paybackMonths >= 999 ? "Chưa hoàn vốn" : `${m.paybackMonths} tháng`}</strong>.`;
+        `Adding <strong>${m.deltaQty} ${esc(prettyDeviceName(m.deviceName))}</strong>: ` +
+        `cost <strong>+${fmtMil(m.addedCapex)}</strong> · net profit <strong>${m.deltaMonthlyNet >= 0 ? "+" : ""}${fmtMil(m.deltaMonthlyNet)}/mo</strong> · ` +
+        `payback: <strong>${m.paybackMonths >= 999 ? "Not recovered" : `${m.paybackMonths} mo`}</strong>.`;
     } catch (err) { toast(err.message, "err"); }
   }
 
@@ -1150,7 +1317,7 @@
     const residentHold = enableResident ? Math.max(0, Math.min(10, parseInt($("benchHoldInput")?.value, 10) || 0)) : 0;
 
     sumEl.className = "marginal-result";
-    sumEl.textContent = `Đang chạy thử nghiệm ${vehicleCount} lượt xe trên bãi ${floorCount} tầng...`;
+    sumEl.textContent = `Running benchmark for ${vehicleCount} vehicles across ${floorCount} floors...`;
     try {
       const res = await ParkApi.post("/api/benchmark/allocation", {
         vehicleCount, floorCount, evSharePct, residentHold,
@@ -1159,10 +1326,13 @@
       const rep = res.report;
       appState.benchmarkLoaded = true;
       sumEl.className = "marginal-result good";
-      sumEl.textContent = rep.summaryText;
+      sumEl.textContent = String(rep.summaryText || "")
+        .replace(/(\d),(\d{3})(?!\d)/g, "$1.$2")
+        .replace(/(\d),(\d{3})(?!\d)/g, "$1.$2")
+        .replace(/\(\+([0-9.]+)%\)/g, "(+$1 pp)");
       ParkCharts.renderBenchmarkBars(chartEl, rep.results);
       bodyEl.innerHTML = (rep.results || []).map(r => `<tr>
-        <td><strong>${esc(r.strategyName)}</strong>${r.motoSharedSavedCarBays > 0 ? `<span class="dev-sub">Tiết kiệm ${r.motoSharedSavedCarBays} ô nhờ ghép xe máy</span>` : ""}</td>
+        <td><strong>${esc(r.strategyName)}</strong>${r.motoSharedSavedCarBays > 0 ? `<span class="dev-sub">Saved ${r.motoSharedSavedCarBays} car bays via moto sharing</span>` : ""}</td>
         <td class="right tabular">${r.servedCount}</td>
         <td class="right tabular">${r.rejectedCount}</td>
         <td class="right tabular"><strong>${Number(r.serviceRatePct).toFixed(1)}%</strong></td>
@@ -1171,7 +1341,7 @@
       </tr>`).join("");
     } catch (err) {
       sumEl.className = "marginal-result bad";
-      sumEl.textContent = err.message || "Không thể chạy đối chứng.";
+      sumEl.textContent = err.message || "Benchmark failed.";
     }
   }
 
@@ -1182,7 +1352,7 @@
     const noteEl = $("visionNoteText");
     if (!box) return;
     box.classList.remove("hidden");
-    plateEl.textContent = "Đang đọc biển số...";
+    plateEl.textContent = "Scanning plate...";
     noteEl.textContent = "";
     try {
       const res = await ParkApi.post("/api/vision/recognize", { imageBase64: dataUrl });
@@ -1194,16 +1364,16 @@
       }
       if (res.recognized) {
         plateEl.textContent = res.plate;
-        noteEl.textContent = `Độ tin cậy ${res.confidencePct}% · ${res.plateColor} · ${res.elapsedMs} ms`;
+        noteEl.textContent = `Confidence ${res.confidencePct}% · ${res.plateColor} · ${res.elapsedMs} ms`;
         $("plateInput").value = res.plate;
-        toast(`Đã đọc biển số: ${res.plate} (${res.confidencePct}%).`, "ok");
+        toast(`Plate detected: ${res.plate} (${res.confidencePct}%).`, "ok");
       } else {
-        plateEl.textContent = res.plate || "Chưa nhận diện rõ";
-        noteEl.textContent = res.note || "Vui lòng chọn ảnh rõ nét hơn hoặc nhập biển số thủ công.";
+        plateEl.textContent = res.plate || "Unclear plate";
+        noteEl.textContent = res.note || "Upload a clearer image or enter the plate manually.";
         toast(noteEl.textContent, "err");
       }
     } catch (err) {
-      plateEl.textContent = "Không đọc được ảnh";
+      plateEl.textContent = "Could not read image";
       noteEl.textContent = err.message;
       toast(err.message, "err");
     }
@@ -1212,10 +1382,10 @@
   function readAndCompressImageFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error("Không thể đọc tệp ảnh."));
+      reader.onerror = () => reject(new Error("Could not read image file."));
       reader.onload = () => {
         const img = new Image();
-        img.onerror = () => reject(new Error("Tệp không phải hình ảnh hợp lệ."));
+        img.onerror = () => reject(new Error("File is not a valid image."));
         img.onload = () => {
           const maxW = 900;
           const scale = img.width > maxW ? maxW / img.width : 1;
@@ -1239,7 +1409,7 @@
   }
 
   function renderSpotDrawer(spot) {
-    $("drawerTitle").textContent = `Ô ${spot.spotId} · Tầng ${spot.floor}`;
+    $("drawerTitle").textContent = `Bay ${spot.spotId} · Floor ${spot.floor}`;
     $("drawerSubtitle").textContent = `${spot.zoneLabel} · ${spot.sizeLabel}`;
     const body = $("drawerBody");
     const allowDc = spot.size !== "SMALL";
@@ -1253,43 +1423,42 @@
       );
       body.innerHTML = `
         <div class="info-grid">
-          <div class="info-item"><span>Biển số xe</span><strong class="mono">${esc(s.plate)}</strong></div>
-          <div class="info-item"><span>Mã vé</span><strong class="mono">${esc(s.ticketCode)}</strong></div>
-          <div class="info-item"><span>Nhóm khách</span><strong>${esc(s.customerLabel)}</strong></div>
-          <div class="info-item"><span>Thời gian gửi</span><strong>${s.durationMinutes} phút</strong></div>
-          <div class="info-item"><span>Khóa chống trộm</span><strong>${s.vehicleLocked ? "Đang bật" : "Đang tắt"}</strong></div>
-          <div class="info-item"><span>Phí tạm tính</span><strong class="accent-blue tabular">${fmtVnd(s.estimatedPayable)}</strong></div>
+          <div class="info-item"><span>License Plate xe</span><strong class="mono">${esc(s.plate)}</strong></div>
+          <div class="info-item"><span>Ticket ID</span><strong class="mono">${esc(s.ticketCode)}</strong></div>
+          <div class="info-item"><span>Group</span><strong>${esc(s.customerLabel)}</strong></div>
+          <div class="info-item"><span>Duration</span><strong>${s.durationMinutes} min</strong></div>
+          <div class="info-item"><span>Anti-theft Lock</span><strong>${s.vehicleLocked ? "Enabled" : "Off"}</strong></div>
+          <div class="info-item"><span>Est. Fee</span><strong class="accent-blue tabular">${fmtVnd(s.estimatedPayable)}</strong></div>
         </div>
-        ${spot.status === "VIOLATION" ? `<div class="marginal-result bad">Xe đang đỗ sai khu vực — đã áp dụng phụ thu vi phạm.</div>` : ""}
+        ${spot.status === "VIOLATION" ? `<div class="marginal-result bad">Wrong-zone parking detected. Violation surcharge applied.</div>` : ""}
         ${isUnflaggedWrongSpot ? `
           <div class="drawer-section">
-            <div class="marginal-result warn">Ô này chưa lắp camera báo trống nên hệ thống chưa tự ghi nhận đỗ sai.</div>
-            <button class="btn btn-danger btn-sm" id="drFlagViolationBtn">Báo đỗ sai (kiểm tra thủ công)</button>
+            <div class="marginal-result warn">No bay camera installed here, so wrong-zone parking is not auto-flagged.</div>
+            <button class="btn btn-danger btn-sm" id="drFlagViolationBtn">Flag Violation (manual)</button>
           </div>` : ""}
-        ${evNoCharger ? `<div class="marginal-result warn">Ô này chưa có trụ sạc — xe chỉ đỗ thường.</div>` : ""}
+        ${evNoCharger ? `<div class="marginal-result warn">No charger at this bay (regular parking only).</div>` : ""}
         ${spot.hasEvCharger && s.electric ? `
           <div class="drawer-section">
-            <h3>Sạc điện (${spot.evFastDc ? "60kW" : "22kW"})</h3>
+            <h3>EV Energy (${spot.evFastDc ? "60kW" : "22kW"})</h3>
             <div class="progress-track"><div class="progress-fill" style="width:${s.evPct}%;background:${s.evPct >= 100 ? "#b45309" : "#047857"}"></div></div>
-            <div style="font-size:12.5px;color:#415066;">Pin hiện tại: <b>${s.evPct}%</b> (${s.evKwh} kWh)${spot.requestedKw > 0 ? ` · Cấp: <b>${spot.allocatedKw} / ${spot.requestedKw} kW</b>${spot.allocatedKw < spot.requestedKw - 0.1 ? " (đang chia tải)" : ""}` : ""}</div>
-            <button class="btn btn-outline btn-sm" id="drEvToggleBtn">${s.evSwiped ? "Dừng sạc" : "Bắt đầu sạc"}</button>
+            <div style="font-size:12.5px;color:#415066;">Battery: <b>${s.evPct}%</b> (${s.evKwh} kWh)${spot.requestedKw > 0 ? ` · Power: <b>${spot.allocatedKw} / ${spot.requestedKw} kW</b>${spot.allocatedKw < spot.requestedKw - 0.1 ? " (balanced)" : ""}` : ""}</div>
+            <button class="btn btn-outline btn-sm" id="drEvToggleBtn">${s.evSwiped ? "Stop Charging" : "Start Charging"}</button>
           </div>` : ""}
         <div class="drawer-section">
-          <h3>Thanh toán &amp; Bảo mật</h3>
+          <h3>Payment &amp; Security</h3>
           <div class="btn-group" style="flex-wrap:wrap;">
-            <button class="btn btn-outline btn-sm" id="drLockBtn">${s.vehicleLocked ? "Mở khóa chống trộm" : "Bật khóa chống trộm"}</button>
-            <button class="btn btn-outline btn-sm" id="drPofBtn">Thanh toán trước</button>
+            <button class="btn btn-outline btn-sm" id="drLockBtn">${s.vehicleLocked ? "Unlock Vehicle" : "Lock Vehicle"}</button>
           </div>
           <div class="input-row">
             <select id="drPayMethod" class="input-control">
-              <option value="QR_TRANSFER">Chuyển khoản</option>
-              <option value="CASH">Tiền mặt</option>
-              <option value="CARD">Thẻ ngân hàng</option>
-              <option value="MONTHLY_PASS">Vé tháng</option>
+              <option value="QR_TRANSFER">QR / Bank Transfer</option>
+              <option value="CASH">Cash</option>
+              <option value="CARD">Bank Card</option>
+              <option value="MONTHLY_PASS">Monthly Pass</option>
             </select>
-            <input id="drVoucher" class="input-control" placeholder="Mã giảm giá" />
+            <input id="drVoucher" class="input-control" placeholder="Voucher code" />
           </div>
-          <button class="btn btn-primary btn-sm" id="drCheckOutBtn">Cho xe ra &amp; In biên lai</button>
+          <button class="btn btn-primary btn-sm" id="drCheckOutBtn">Check Out &amp; Print Receipt</button>
         </div>`;
 
       const evBtn = $("drEvToggleBtn");
@@ -1297,7 +1466,6 @@
       const flagBtn = $("drFlagViolationBtn");
       if (flagBtn) flagBtn.onclick = () => spotAction({ action: "flag_violation", spotId: spot.spotId, plate: s.plate });
       $("drLockBtn").onclick = () => spotAction({ action: "vehicle_lock", spotId: spot.spotId, plate: s.plate, enabled: !s.vehicleLocked });
-      $("drPofBtn").onclick = () => spotAction({ action: "pay_on_foot", spotId: spot.spotId, plate: s.plate, paymentMethod: $("drPayMethod").value, voucherCode: $("drVoucher").value });
       $("drCheckOutBtn").onclick = async () => {
         try {
           const r = await ParkApi.post("/api/checkout", {
@@ -1317,30 +1485,30 @@
 
     body.innerHTML = `
       <div class="info-grid">
-        <div class="info-item"><span>Trạng thái</span><strong>${esc(spot.statusLabel)}</strong></div>
-        <div class="info-item"><span>Kích cỡ</span><strong>${esc(spot.sizeLabel)}</strong></div>
-        <div class="info-item"><span>Khu vực</span><strong>${esc(spot.zoneLabel)}</strong></div>
-        <div class="info-item"><span>Ghi chú</span><strong>${esc(spot.dedicatedPlate || spot.reservedForPlate || "Không")}</strong></div>
+        <div class="info-item"><span>Status</span><strong>${esc(spot.statusLabel)}</strong></div>
+        <div class="info-item"><span>Size</span><strong>${esc(spot.sizeLabel)}</strong></div>
+        <div class="info-item"><span>Zone</span><strong>${esc(spot.zoneLabel)}</strong></div>
+        <div class="info-item"><span>Notes</span><strong>${esc(spot.dedicatedPlate || spot.reservedForPlate || "None")}</strong></div>
       </div>
 
       <div class="drawer-section">
-        <h3>Thiết bị tại ô</h3>
+        <h3>Bay Devices</h3>
         <div class="toggle-list">
-          <label class="toggle-row"><div><strong>Trụ sạc 22kW</strong><small>Cho phép xe điện sạc tại ô này</small></div><input type="checkbox" id="hwEvChk" ${spot.hasEvCharger ? "checked" : ""} /></label>
-          <label class="toggle-row"><div><strong>Nâng cấp sạc nhanh 60kW</strong><small>${allowDc ? "Sạc nhanh cho ô ô tô" : "Chỉ áp dụng cho ô ô tô"}</small></div><input type="checkbox" id="hwDcChk" ${spot.evFastDc ? "checked" : ""} ${!allowDc || !spot.hasEvCharger ? "disabled" : ""} /></label>
-          <label class="toggle-row"><div><strong>Khóa gập mặt đất</strong><small>Giữ chỗ riêng chống đỗ nhầm</small></div><input type="checkbox" id="hwLockChk" ${spot.hasFloorLock ? "checked" : ""} /></label>
-          <label class="toggle-row"><div><strong>Camera báo trống</strong><small>Hiển thị đèn xanh, đỏ trực tiếp</small></div><input type="checkbox" id="hwPgsChk" ${spot.hasPgsCamera ? "checked" : ""} /></label>
+          <label class="toggle-row"><div><strong>22kW EV Charger</strong><small>Allow EV charging at this bay</small></div><input type="checkbox" id="hwEvChk" ${spot.hasEvCharger ? "checked" : ""} /></label>
+          <label class="toggle-row"><div><strong>60kW DC Fast Upgrade</strong><small>${allowDc ? "Fast charging for car bays" : "Car bays only"}</small></div><input type="checkbox" id="hwDcChk" ${spot.evFastDc ? "checked" : ""} ${!allowDc || !spot.hasEvCharger ? "disabled" : ""} /></label>
+          <label class="toggle-row"><div><strong>Smart Floor Lock</strong><small>Prevent unauthorized parking</small></div><input type="checkbox" id="hwLockChk" ${spot.hasFloorLock ? "checked" : ""} /></label>
+          <label class="toggle-row"><div><strong>PGS Bay Camera</strong><small>Live green/red status &amp; alerts</small></div><input type="checkbox" id="hwPgsChk" ${spot.hasPgsCamera ? "checked" : ""} /></label>
         </div>
-        <button class="btn btn-primary btn-sm" id="drSaveHwBtn">Lưu thay đổi</button>
+        <button class="btn btn-primary btn-sm" id="drSaveHwBtn">Save Changes</button>
       </div>
 
       <div class="drawer-section">
-        <h3>Thao tác tại ô</h3>
+        <h3>Bay Actions</h3>
         <div class="input-row">
-          <input id="drDirectPlate" class="input-control mono" placeholder="Nhập biển số xe" />
-          <button class="btn btn-emerald btn-sm" id="drDirectInBtn">Đưa xe vào</button>
+          <input id="drDirectPlate" class="input-control mono" placeholder="Enter license plate" />
+          <button class="btn btn-emerald btn-sm" id="drDirectInBtn">Park Vehicle</button>
         </div>
-        <button class="btn btn-outline btn-sm" id="drMaintBtn">${spot.status === "MAINTENANCE" ? "Mở lại ô" : "Tạm khóa bảo trì"}</button>
+        <button class="btn btn-outline btn-sm" id="drMaintBtn">${spot.status === "MAINTENANCE" ? "Reopen Bay" : "Set Maintenance"}</button>
       </div>`;
 
     const evChk = $("hwEvChk"), dcChk = $("hwDcChk");
@@ -1363,7 +1531,7 @@
     };
     $("drDirectInBtn").onclick = async () => {
       const plate = $("drDirectPlate").value.trim();
-      if (!plate) return toast("Vui lòng nhập biển số xe.", "err");
+      if (!plate) return toast("Please enter a license plate.", "err");
       try {
         const res = await ParkApi.post("/api/checkin", { plate, size: spot.size, electric: spot.hasEvCharger, preferredSpotId: spot.spotId, animate: false });
         toast(res.message, "ok");
@@ -1400,24 +1568,16 @@
 
   function cleanAuditText(s) {
     return String(s || "")
-      .replace(/Gói 1: Gate-Only \(Chỉ cổng LPR\)/gi, "Tiết kiệm (Chỉ kiểm soát cổng)")
-      .replace(/Gói 2: Cảm biến ram dốc \+ QR/gi, "Tiêu chuẩn (Đếm xe theo tầng)")
-      .replace(/Gói Đề xuất: Hybrid 3 tầng/gi, "Tối ưu theo khu vực (Đề xuất)")
-      .replace(/Gói 3: Full Camera PGS 60 ô/gi, "Giám sát 100% từng ô")
-      .replace(/Tự thiết kế \(Custom\)/gi, "Tùy chỉnh")
-      .replace(/thuyết trình mẫu/gi, "ban đầu")
-      .replace(/trụ EV F2/g, "trụ sạc tầng 2")
-      .replace(/danh sách đen/gi, "danh sách chặn")
-      .replace(/Vehicle Lock/gi, "khóa chống trộm")
-      .replace(/\bCAPEX\b/gi, "chi phí đầu tư")
-      .replace(/\bOPEX\b/gi, "chi phí vận hành")
-      .replace(/\bLPR\b/g, "nhận diện biển")
-      .replace(/\bRFID\b/g, "thẻ từ")
-      .replace(/\bPoF\b/g, "máy trả trước")
-      .replace(/\bPGS\b/g, "camera ô")
-      .replace(/\bHybrid\b/gi, "Kết hợp")
-      .replace(/Idle Fee/gi, "phí đỗ quá giờ sạc")
-      .replace(/\bGATE-IN\b/g, "Cổng vào");
+      .replace(/Gói 1: Gate-Only \(Chỉ cổng LPR\)/gi, "Budget (Gate-Only)")
+      .replace(/Gói 2: Cảm biến ram dốc \+ QR/gi, "Standard (Floor Counters)")
+      .replace(/Gói Khuyến nghị: Hybrid 3 tầng/gi, "Hybrid Smart (Recommended)")
+      .replace(/Gói Recommended: Hybrid 3 tầng/gi, "Hybrid Smart (Recommended)")
+      .replace(/Gói 3: Full Camera PGS 60 ô/gi, "Full PGS (All Bays)")
+      .replace(/Tự thiết kế \(Custom\)/gi, "Custom")
+      .replace(/thuyết trình mẫu/gi, "default")
+      .replace(/trụ EV F2/g, "Floor 2 EV charger")
+      .replace(/danh sách đen/gi, "blacklist")
+      .replace(/\bGATE-IN\b/g, "Entry Gate");
   }
 
   function renderOpsTable(force = false) {
@@ -1425,96 +1585,103 @@
     const d = appState.server;
     const head = $("opsTableHead"), body = $("opsTableBody");
     const t = appState.activeSubtab;
-    if ($("blacklistAddBar")) $("blacklistAddBar").classList.toggle("hidden", t !== "blacklist");
+    const isAdminOps = (d.policy?.operatorRole || "OPERATOR") === "ADMIN";
+    if ($("blacklistAddBar")) $("blacklistAddBar").classList.toggle("hidden", t !== "blacklist" || !isAdminOps);
     const sig = computeOpsSig(d, t);
     if (!force && sig === appState.lastOpsSig) return;
     appState.lastOpsSig = sig;
     if (t === "subs") {
-      head.innerHTML = `<tr><th>Căn hộ</th><th>Chủ xe</th><th>Mã thẻ</th><th>Biển số</th><th>Nhóm</th><th>Hạn</th><th>Khóa chống trộm</th></tr>`;
+      head.innerHTML = `<tr><th>Unit</th><th>Holder</th><th>Card ID</th><th>License Plate</th><th>Group</th><th>Expiry</th><th>Anti-theft Lock</th></tr>`;
       body.innerHTML = d.subscriptions.map(s => `<tr>
         <td>${esc(s.apartment)}</td><td><strong>${esc(s.holderName)}</strong></td><td class="mono">${esc(s.cardId)}</td>
         <td class="mono">${esc(s.plate)}</td>
-        <td><span class="badge ${s.customerType === "VIP" ? "badge-amber" : "badge-blue"}">${s.customerType === "VIP" ? "VIP" : "Cư dân"}</span></td>
+        <td><span class="badge ${s.customerType === "VIP" ? "badge-amber" : "badge-blue"}">${s.customerType === "VIP" ? "VIP" : "Resident"}</span></td>
         <td><span class="badge ${s.valid ? "badge-green" : "badge-red"}">${esc(s.validUntil)}</span></td>
-        <td><button class="btn btn-outline btn-sm" data-sub-lock="${s.subId}" data-locked="${s.vehicleLocked}">${s.vehicleLocked ? "Mở khóa" : "Bật khóa"}</button></td>
+        <td>${(!isAdminOps && s.vehicleLocked)
+          ? `<span class="badge badge-amber" title="Only Administrator can unlock">Locked</span>`
+          : `<button class="btn btn-outline btn-sm" data-sub-lock="${s.subId}" data-locked="${s.vehicleLocked}">${s.vehicleLocked ? "Unlock" : "Lock"}</button>`}</td>
       </tr>`).join("");
       body.querySelectorAll("[data-sub-lock]").forEach(b => b.addEventListener("click", () => spotAction({ action: "sub_lock", subId: Number(b.dataset.subLock), enabled: b.dataset.locked !== "true" })));
     } else if (t === "reservations") {
-      head.innerHTML = `<tr><th>Mã đặt chỗ</th><th>Biển số</th><th>Ô giữ</th><th>Hết hạn</th><th class="right">Tiền cọc</th><th>Trạng thái</th></tr>`;
+      head.innerHTML = `<tr><th>Code</th><th>License Plate</th><th>Bay</th><th>Expires</th><th class="right">Deposit</th><th>Status</th></tr>`;
       body.innerHTML = d.reservations.map(r => `<tr>
         <td class="mono"><strong>${esc(r.bookingCode)}</strong></td><td class="mono">${esc(r.plate)}</td><td class="mono">${esc(r.spotId)}</td>
         <td>${esc(r.expiresAt)}</td><td class="right tabular">${fmtVnd(r.depositFee)}</td>
-        <td><span class="badge badge-neutral">${r.status === "ACTIVE" ? "Đang giữ" : (r.status === "FULFILLED" ? "Đã vào bãi" : "Quá hạn")}</span></td>
-      </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;">Chưa có đơn đặt chỗ nào.</td></tr>`;
+        <td><span class="badge badge-neutral">${r.status === "ACTIVE" ? "Active" : (r.status === "FULFILLED" ? "Arrived" : "Expired")}</span></td>
+      </tr>`).join("") || `<tr><td colspan="6" style="text-align:center;color:#64748b;">No reservations.</td></tr>`;
     } else if (t === "incidents") {
-      head.innerHTML = `<tr><th>Thời gian</th><th>Nội dung</th><th>Ô / Biển số</th><th>Mức độ</th><th>Xử lý</th></tr>`;
+      head.innerHTML = `<tr><th>Time</th><th>Details</th><th>Bay / Plate</th><th>Severity</th><th>Action</th></tr>`;
       body.innerHTML = d.incidents.map(i => `<tr>
         <td class="mono">${esc(i.time)}</td><td>${esc(cleanAuditText(i.description))}</td>
         <td class="mono">${esc(cleanAuditText(i.spotId || ""))} ${esc(i.plate || "")}</td>
-        <td><span class="badge ${i.severity === "CRITICAL" ? "badge-red" : (i.severity === "WARNING" ? "badge-amber" : "badge-blue")}">${i.severity === "CRITICAL" ? "Nghiêm trọng" : (i.severity === "WARNING" ? "Cảnh báo" : "Thông tin")}</span></td>
-        <td>${i.resolved ? `<span class="badge badge-green">Đã đóng</span>` : `<button class="btn btn-outline btn-sm" data-inc="${i.incidentId}">Đóng</button>`}</td>
-      </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;">Không có cảnh báo nào.</td></tr>`;
+        <td><span class="badge ${i.severity === "CRITICAL" ? "badge-red" : (i.severity === "WARNING" ? "badge-amber" : "badge-blue")}">${i.severity === "CRITICAL" ? "Critical" : (i.severity === "WARNING" ? "Alerts" : "Info")}</span></td>
+        <td>${i.resolved ? `<span class="badge badge-green">Resolved</span>` : `<button class="btn btn-outline btn-sm" data-inc="${i.incidentId}">Close</button>`}</td>
+      </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;">No alerts.</td></tr>`;
       body.querySelectorAll("[data-inc]").forEach(b => b.addEventListener("click", () => spotAction({ action: "resolve_incident", incidentId: Number(b.dataset.inc) })));
     } else if (t === "blacklist") {
-      head.innerHTML = `<tr><th>Biển số</th><th>Lý do chặn</th><th>Ngày thêm</th><th>Thao tác</th></tr>`;
+      head.innerHTML = isAdminOps
+        ? `<tr><th>License Plate</th><th>Reason</th><th>Added</th><th>Action</th></tr>`
+        : `<tr><th>License Plate</th><th>Reason</th><th>Added</th></tr>`;
       body.innerHTML = d.blacklist.map(b => `<tr>
         <td class="mono"><strong>${esc(b.plate)}</strong></td><td>${esc(b.reason)}</td><td>${esc(b.createdAt)}</td>
-        <td><button class="btn btn-outline btn-sm" data-unbl="${esc(b.plate)}">Gỡ chặn</button></td>
+        ${isAdminOps ? `<td><button class="btn btn-outline btn-sm" data-unbl="${esc(b.plate)}">Unblock</button></td>` : ""}
       </tr>`).join("");
-      body.querySelectorAll("[data-unbl]").forEach(btn => btn.addEventListener("click", () => spotAction({ action: "remove_blacklist", plate: btn.dataset.unbl })));
+      if (isAdminOps) {
+        body.querySelectorAll("[data-unbl]").forEach(btn => btn.addEventListener("click", () => spotAction({ action: "remove_blacklist", plate: btn.dataset.unbl })));
+      }
     } else if (t === "history") {
-      head.innerHTML = `<tr><th>Mã vé</th><th>Biển số</th><th>Nhóm khách</th><th>Ô</th><th class="right">Thời gian</th><th class="right">Phí thu</th><th>Giờ ra</th></tr>`;
+      head.innerHTML = `<tr><th>Ticket</th><th>License Plate</th><th>Group</th><th>Bay</th><th class="right">Duration</th><th class="right">Fee</th><th>Exit Time</th></tr>`;
       body.innerHTML = d.history.map(h => `<tr>
         <td class="mono">${esc(h.ticketCode)}</td><td class="mono"><strong>${esc(h.plate)}</strong></td><td>${esc(h.customerType)}</td>
-        <td class="mono">${esc(h.spotId)}</td><td class="right tabular">${h.durationMinutes} phút</td>
+        <td class="mono">${esc(h.spotId)}</td><td class="right tabular">${h.durationMinutes} min</td>
         <td class="right tabular"><strong>${fmtVnd(h.fee)}</strong></td><td>${esc(h.exitTime)}</td>
-      </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:#64748b;">Chưa có lịch sử gửi xe.</td></tr>`;
+      </tr>`).join("") || `<tr><td colspan="7" style="text-align:center;color:#64748b;">No completed sessions yet.</td></tr>`;
     } else {
-      head.innerHTML = `<tr><th>Thời gian</th><th>Vai trò</th><th>Thao tác</th><th>Đối tượng</th><th>Ghi chú</th></tr>`;
+      head.innerHTML = `<tr><th>Time</th><th>Role</th><th>Action</th><th>Target</th><th>Notes</th></tr>`;
       const actionMap = {
-        RESET_DEMO_STATE: "Đặt lại bãi xe",
-        RESET_GARAGE_STATE: "Đặt lại bãi xe",
-        APPLY_HARDWARE_CONFIG: "Áp dụng gói thiết bị",
-        CONFIGURE_SPOT_HARDWARE: "Chỉnh thiết bị ô",
-        FORCE_UNLOCK_EXIT: "Mở khóa cho xe ra",
-        RELOCATE_VEHICLE: "Chuyển ô đỗ",
-        SPOT_MAINTENANCE_ON: "Bật bảo trì ô",
-        SPOT_MAINTENANCE_OFF: "Tắt bảo trì ô",
-        FLOOR3_ECO_ON: "Bật tiết kiệm tầng 3",
-        FLOOR3_ECO_OFF: "Tắt tiết kiệm tầng 3",
-        FLOOR_ECO_ON: "Bật tiết kiệm điện tầng",
-        FLOOR_ECO_OFF: "Tắt tiết kiệm điện tầng",
-        RESIZE_GARAGE_LAYOUT: "Đổi quy mô bãi xe",
-        CONFIGURE_GARAGE_PROFILE: "Cập nhật mô hình bãi",
-        ADD_SUBSCRIPTION: "Thêm vé tháng",
-        RENEW_SUBSCRIPTION: "Gia hạn vé tháng",
-        VEHICLE_LOCK_ON: "Bật khóa chống trộm",
-        VEHICLE_LOCK_OFF: "Tắt khóa chống trộm",
-        BLACKLIST_ADD: "Thêm danh sách chặn",
-        BLACKLIST_REMOVE: "Gỡ khỏi danh sách chặn",
-        RESOLVE_INCIDENT: "Xử lý cảnh báo",
-        MANUAL_FLAG_VIOLATION: "Ghi nhận đỗ sai thủ công",
-        LOST_TICKET_CHECKOUT: "Trả xe mất vé"
+        RESET_DEMO_STATE: "Reset garage",
+        RESET_GARAGE_STATE: "Reset garage",
+        APPLY_HARDWARE_CONFIG: "Apply hardware plan",
+        CONFIGURE_SPOT_HARDWARE: "Edit bay hardware",
+        FORCE_UNLOCK_EXIT: "Unlock cho xe ra",
+        RELOCATE_VEHICLE: "Relocate vehicle",
+        SPOT_MAINTENANCE_ON: "Set bay maintenance",
+        SPOT_MAINTENANCE_OFF: "Clear bay maintenance",
+        FLOOR3_ECO_ON: "Enable Floor 3 Eco",
+        FLOOR3_ECO_OFF: "Disable Floor 3 Eco",
+        FLOOR_ECO_ON: "Enable Floor Eco",
+        FLOOR_ECO_OFF: "Disable Floor Eco",
+        RESIZE_GARAGE_LAYOUT: "Resize garage",
+        CONFIGURE_GARAGE_PROFILE: "Update garage model",
+        ADD_SUBSCRIPTION: "Add monthly pass",
+        RENEW_SUBSCRIPTION: "Renew monthly pass",
+        VEHICLE_LOCK_ON: "Lock Vehicle",
+        VEHICLE_LOCK_OFF: "Disable anti-theft lock",
+        BLACKLIST_ADD: "Add to blacklist",
+        BLACKLIST_REMOVE: "Remove from blacklist",
+        RESOLVE_INCIDENT: "Resolve incident",
+        MANUAL_FLAG_VIOLATION: "Manual violation flag",
+        LOST_TICKET_CHECKOUT: "Lost-ticket checkout"
       };
       body.innerHTML = d.auditLogs.map(a => `<tr>
-        <td class="mono">${esc(a.time)}</td><td><span class="badge ${a.role === "ADMIN" ? "badge-red" : "badge-neutral"}">${a.role === "ADMIN" ? "Quản trị" : "Nhân viên"}</span></td>
+        <td class="mono">${esc(a.time)}</td><td><span class="badge ${a.role === "ADMIN" ? "badge-red" : "badge-neutral"}">${a.role === "ADMIN" ? "Admin" : "Operator"}</span></td>
         <td><strong>${esc(actionMap[a.action] || a.action)}</strong></td><td class="mono">${esc(cleanAuditText(a.target || ""))}</td><td>${esc(cleanAuditText(a.reason))}</td>
-      </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;">Chưa có thao tác nào được ghi nhận.</td></tr>`;
+      </tr>`).join("") || `<tr><td colspan="5" style="text-align:center;color:#64748b;">No audit records yet.</td></tr>`;
     }
   }
 
   async function exportHtmlProposal() {
     try {
-      const cfg = { ...(appState.workingConfig || appState.server.hardwareConfig), projectName: $("projectNameInput").value || "Bãi đỗ xe" };
+      const cfg = { ...(appState.workingConfig || appState.server.hardwareConfig), projectName: $("projectNameInput").value || "Parking Garage" };
       await ParkApi.downloadPost("/api/proposal/html", { params: currentSimParams(), config: cfg }, "Bao_Cao_Bai_Do_Xe.html", true);
-      toast("Đã mở báo cáo (nhấn Ctrl+P để lưu PDF).", "ok");
+      toast("Report opened (press Ctrl+P to save as PDF).", "ok");
     } catch (err) { toast(err.message, "err"); }
   }
   async function exportCsvBom() {
     try {
-      const cfg = { ...(appState.workingConfig || appState.server.hardwareConfig), projectName: $("projectNameInput").value || "Bãi đỗ xe" };
+      const cfg = { ...(appState.workingConfig || appState.server.hardwareConfig), projectName: $("projectNameInput").value || "Parking Garage" };
       await ParkApi.downloadPost("/api/proposal/csv", { params: currentSimParams(), config: cfg }, "Bang_Chi_Phi_Bai_Do_Xe.csv", false);
-      toast("Đã tải bảng chi phí Excel.", "ok");
+      toast("Downloaded Excel cost sheet.", "ok");
     } catch (err) { toast(err.message, "err"); }
   }
 
@@ -1534,9 +1701,9 @@
       if (!e.target.closest(".menu-wrap")) closeQuickMenu();
     });
     document.querySelectorAll(".floor-tab").forEach(b => b.addEventListener("click", () => setFloor(Number(b.dataset.floor))));
-    document.querySelectorAll(".subtab").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-subtab]").forEach(b => b.addEventListener("click", () => {
       appState.activeSubtab = b.dataset.subtab;
-      document.querySelectorAll(".subtab").forEach(x => {
+      document.querySelectorAll("[data-subtab]").forEach(x => {
         const active = x === b;
         x.classList.toggle("active", active);
         x.setAttribute("aria-selected", String(active));
@@ -1596,14 +1763,33 @@
       const ecoFloorNum = appState.server?.policy?.ecoFloorNumber || Math.max(2, appState.server?.policy?.activeFloorCount || 3);
       try {
         await ParkApi.post("/api/policy", { floor3EcoMode: !cur });
-        toast(!cur ? `Đã bật chế độ tiết kiệm điện tầng ${ecoFloorNum}.` : `Đã tắt chế độ tiết kiệm điện tầng ${ecoFloorNum}.`, "ok");
+        toast(!cur ? `Enabled Eco mode on Floor ${ecoFloorNum}.` : `Disabled Eco mode on Floor ${ecoFloorNum}.`, "ok");
         pollState();
       } catch (err) { toast(err.message, "err"); }
     });
 
+    document.querySelectorAll(".gate-tab").forEach(b => {
+      b.addEventListener("click", () => {
+        appState.activeGateTab = b.dataset.gtab;
+        appState.lastGateSig = "";
+        if (appState.server) renderGateGuardPanel(appState.server);
+      });
+    });
+    const manualGateBtn = $("toggleManualGateBtn");
+    if (manualGateBtn) {
+      manualGateBtn.addEventListener("click", async () => {
+        const cur = !!appState.server?.sim?.manualGateMode;
+        try {
+          const r = await ParkApi.post("/api/sim/control", { action: "manual_gate", enabled: !cur });
+          toast(r.message, "ok");
+          pollState();
+        } catch (err) { toast(err.message, "err"); }
+      });
+    }
     $("roleSelect").addEventListener("change", async e => {
       await ParkApi.post("/api/policy", { operatorRole: e.target.value });
-      toast(`Đã chuyển sang vai trò ${e.target.value === "ADMIN" ? "Quản trị viên" : "Nhân viên trực"}.`, "ok");
+      applyRoleVisibility(e.target.value);
+      toast(`Switched role to ${e.target.value === "ADMIN" ? "Administrator" : "Gate Operator"}.`, "ok");
       pollState();
     });
 
@@ -1612,7 +1798,7 @@
         const tier = e.target.value;
         if (tier === "CUSTOM") {
           switchView("hardware");
-          toast("Hãy tùy chỉnh số lượng từng thiết bị rồi nhấn Áp dụng lên sơ đồ.", "ok");
+          toast("Adjust device quantities and click Apply to Map.", "ok");
           return;
         }
         await applyPlanPreset(tier);
@@ -1631,7 +1817,7 @@
     if ($("evLoadStrategySelect")) {
       $("evLoadStrategySelect").addEventListener("change", e => {
         ParkApi.post("/api/policy", { evLoadStrategy: e.target.value }).then(() => {
-          toast("Đã đổi chế độ cân bằng tải trạm sạc.", "ok");
+          toast("Updated EV power sharing.", "ok");
           pollState();
         });
       });
@@ -1643,7 +1829,7 @@
         if ($("paramSubstationKw")) $("paramSubstationKw").value = kw;
         updateScaleSummary();
         ParkApi.post("/api/policy", { evLimitKw: kw }).then(() => {
-          toast(`Đã đặt giới hạn trạm điện ${kw} kW.`, "ok");
+          toast(`Power limit set to ${kw} kW.`, "ok");
           pollState();
         });
       });
@@ -1653,7 +1839,7 @@
         const cur = !!appState.server?.policy?.dynamicPricingEnabled;
         try {
           await ParkApi.post("/api/policy", { dynamicPricingEnabled: !cur });
-          toast(!cur ? "Đã bật giá linh hoạt theo độ đông bãi." : "Đã tắt giá linh hoạt theo độ đông bãi.", "ok");
+          toast(!cur ? "Dynamic pricing enabled." : "Dynamic pricing disabled.", "ok");
           pollState();
         } catch (err) { toast(err.message, "err"); }
       });
@@ -1661,13 +1847,17 @@
     if ($("runBenchmarkBtn")) {
       $("runBenchmarkBtn").addEventListener("click", runAllocationBenchmark);
     }
+    ["benchFloorsSelect", "benchVehiclesInput", "benchEvPctInput", "benchHoldInput", "benchResChk", "benchVipChk", "benchBookChk"].forEach(id => {
+      const el = $(id);
+      if (el) el.addEventListener("change", runAllocationBenchmark);
+    });
     $("allocStrategySelect").addEventListener("change", e => ParkApi.post("/api/policy", { allocationStrategy: e.target.value }).then(pollState));
 
     document.querySelectorAll("[data-demo]").forEach(b => b.addEventListener("click", async () => {
       closeQuickMenu();
       try {
         const res = await ParkApi.post("/api/sim/control", { action: "demo", demoType: b.dataset.demo });
-        toast(res.message, res.message.startsWith("Đã kín") ? "err" : "ok");
+        toast(res.message, (res.message.startsWith("Đã kín") || res.message.startsWith("All ")) ? "err" : "ok");
         pollState();
       } catch (err) { toast(err.message, "err"); }
     }));
@@ -1710,7 +1900,7 @@
       };
       try {
         await ParkApi.post("/api/policy", payload);
-        toast("Đã cập nhật mô hình bãi xe.", "ok");
+        toast("Garage model updated.", "ok");
         pollState();
       } catch (err) { toast(err.message, "err"); }
     };
@@ -1731,7 +1921,7 @@
           ParkCharts.renderEvPowerChart($("evPowerModalChart"), appState.server.evPowerHistory);
           if (appState.server.evPower && $("evPowerModalMeta")) {
             const p = appState.server.evPower;
-            $("evPowerModalMeta").textContent = `Chế độ: ${p.strategyName} · Thực cấp: ${p.totalAllocatedKw} / ${p.maxSubstationKw} kW${p.throttled ? " (đang chia tải)" : ""}`;
+            $("evPowerModalMeta").textContent = `Mode: ${p.strategyName} · Allocated: ${p.totalAllocatedKw} / ${p.maxSubstationKw} kW${p.throttled ? " (balanced)" : ""}`;
           }
         }
       });
@@ -1745,7 +1935,7 @@
 
     $("checkInBtn").addEventListener("click", async () => {
       const plate = $("plateInput").value.trim();
-      if (!plate) return toast("Vui lòng nhập biển số xe.", "err");
+      if (!plate) return toast("Please enter a license plate.", "err");
       const [size, ev] = $("vehicleTypeSelect").value.split("|");
       try {
         const res = await ParkApi.post("/api/checkin", {
@@ -1763,7 +1953,7 @@
 
     $("quickOutBtn").addEventListener("click", async () => {
       const query = $("quickOutInput").value.trim();
-      if (!query) return toast("Vui lòng nhập biển số, mã ô hoặc mã vé.", "err");
+      if (!query) return toast("Please enter a plate, bay ID, or ticket ID.", "err");
       try {
         const res = await ParkApi.post("/api/checkout", { query, animate: $("animateGateCheck").checked });
         toast(res.message, "ok");
@@ -1790,7 +1980,6 @@
         appState.configDirty = true;
         renderDeviceTable();
         updateHardwareSummary();
-        toast(`Đã chọn mức ${prettyPlanName(res.hardwareConfig.configName)} — nhấn Mô phỏng ngay để xem vận hành và tính dữ liệu.`, "ok");
       } catch (err) { toast(err.message, "err"); }
     }));
 
@@ -1813,7 +2002,7 @@
           }
           if (Array.isArray(res.history)) appState.simulationRuns = res.history;
           await pollState();
-          toast(`Đã hoàn tất lần mô phỏng #${res.run?.runId || ""} và tổng hợp chi phí.`, "ok");
+          toast(`Completed Run #${res.run?.runId || ""} and updated financials.`, "ok");
         } catch (err) { toast(err.message, "err"); }
       });
     }
@@ -1841,7 +2030,7 @@
       appState.configDirty = true;
       renderDeviceTable();
       updateHardwareSummary();
-      toast("Đã đặt lại đơn giá mặc định — nhấn Mô phỏng để cập nhật kết quả.", "ok");
+      toast("Reset to default unit prices. Run simulation to update.", "ok");
     });
 
     ["paramSpots", "paramFloors", "paramEntryLanes", "paramExitLanes"].forEach(id => {
@@ -1872,7 +2061,7 @@
             appState.configDirty = true;
             renderDeviceTable();
             updateHardwareSummary();
-            toast(`Đã tự động điều chỉnh số lượng thiết bị theo quy mô ${p.totalSpots} ô · ${p.floorCount} tầng.`, "ok");
+            toast(`Auto-scaled device quantities for ${p.totalSpots} bays · ${p.floorCount} floors.`, "ok");
             return;
           } catch (_) {
             // fallback to plain summary update
@@ -1885,15 +2074,6 @@
     });
     ["paramSubstationKw", "paramEvPct", "paramQuotaPct", "paramScenario"].forEach(id => {
       if ($(id)) $(id).addEventListener("change", () => { updateScaleSummary(); updateHardwareSummary(); });
-    });
-
-    $("evalMarginalBtn").addEventListener("click", evaluateMarginal);
-    $("commitTrialBtn").addEventListener("click", () => {
-      const key = $("trialDeviceSelect").value;
-      const qty = Math.max(1, parseInt($("trialQtyInput").value, 10) || 1);
-      adjustQty(key, qty);
-      toast(`Đã thêm ${qty} thiết bị vào danh sách.`, "ok");
-      evaluateMarginal();
     });
 
     if ($("recalcRoiBtn")) $("recalcRoiBtn").addEventListener("click", runRoiComparison);
@@ -1909,7 +2089,7 @@
         s.spotId.toUpperCase() === q ||
         (s.sessions || []).some(ss => ss.plate.toUpperCase().includes(q) || ss.ticketCode.toUpperCase().includes(q))
       );
-      if (!spot) return toast(`Không tìm thấy xe hoặc ô "${q}".`, "err");
+      if (!spot) return toast(`Vehicle or bay "${q}" not found.`, "err");
       setFloor(spot.floor);
       switchView("twin");
       openSpotDrawer(spot);
@@ -1917,8 +2097,8 @@
 
     $("blAddBtn").addEventListener("click", async () => {
       const plate = $("blPlateInput").value.trim();
-      if (!plate) return toast("Vui lòng nhập biển số cần chặn.", "err");
-      const reason = $("blReasonInput").value.trim() || "Vi phạm quy định bãi xe";
+      if (!plate) return toast("Please enter a plate to block.", "err");
+      const reason = $("blReasonInput").value.trim() || "Parking rule violation";
       await spotAction({ action: "add_blacklist", plate, reason });
       $("blPlateInput").value = "";
       $("blReasonInput").value = "";

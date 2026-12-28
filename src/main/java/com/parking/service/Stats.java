@@ -234,6 +234,7 @@ public class Stats implements ParkingListener {
         this.incidentCount = 0;
         this.estimatedLostRevenue = 0L;
         this.occupancyTrend.clear();
+        this.lastSampledTime = null;
     }
 
     public synchronized List<OccupancyPoint> getOccupancyTrend() {

@@ -131,7 +131,7 @@ public class BillingCalculator {
             boolean paidWithinGrace = isWithinPayOnFootGrace(s, ctx.exitTime());
             LocalDateTime effectiveEnd = paidWithinGrace ? s.getPaidAt() : ctx.exitTime();
 
-            if (s.isEvCardSwiped() && s.getEvKwhDelivered() > 0.01) {
+            if (s.getEvKwhDelivered() > 0.01) {
                 LocalDateTime chargeEnd = (s.getEvFullSince() != null && !s.getEvFullSince().isAfter(effectiveEnd))
                         ? s.getEvFullSince()
                         : effectiveEnd;

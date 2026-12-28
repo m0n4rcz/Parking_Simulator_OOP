@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ParkTwin — Quản lý bãi đỗ xe</title>
+  <title>ParkSim - Smart Parking Management</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -19,55 +19,55 @@
           </svg>
         </div>
         <div class="brand-copy">
-          <strong>ParkTwin</strong>
-          <span>Quản lý bãi đỗ xe</span>
+          <strong>ParkSim</strong>
+          <span>Parking Management</span>
         </div>
       </div>
 
-      <nav class="nav-list" aria-label="Điều hướng chính">
+      <nav class="nav-list" aria-label="Main navigation">
         <button class="nav-item active" data-view="twin" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="2" y="3" width="20" height="14" rx="2"></rect>
             <path d="M8 21h8M12 17v4M6 10h2m4 0h6"></path>
           </svg>
-          <span>Sơ đồ bãi xe</span>
+          <span>Live Map</span>
         </button>
-        <button class="nav-item" data-view="hardware" type="button">
+        <button class="nav-item" data-view="hardware" data-admin-only="true" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 2 2 7l10 5 10-5-10-5Z"></path>
             <path d="m2 17 10 5 10-5M2 12l10 5 10-5"></path>
           </svg>
-          <span>Thiết bị &amp; Chi phí</span>
+          <span>Devices &amp; Costs</span>
         </button>
-        <button class="nav-item" data-view="analytics" type="button">
+        <button class="nav-item" data-view="analytics" data-admin-only="true" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 3v18h18"></path>
             <path d="m7 14 4-4 3 3 5-6"></path>
           </svg>
-          <span>Tài chính &amp; Hoàn vốn</span>
+          <span>Financials &amp; ROI</span>
         </button>
         <button class="nav-item" data-view="operations" type="button">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"></path>
             <path d="m9 12 2 2 4-4"></path>
           </svg>
-          <span>Quản lý bãi xe</span>
+          <span>Operations</span>
         </button>
       </nav>
 
       <div class="sidebar-footer">
-        <div class="field-group">
+        <div class="field-group" data-admin-only="true">
           <div class="label-row">
-            <label>Cấu hình đang áp dụng</label>
-            <button id="openPlanCompareBtn" class="btn-link btn-link-sm" type="button">So sánh</button>
+            <label>Active hardware plan</label>
+            <button id="openPlanCompareBtn" class="btn-link btn-link-sm" type="button">Compare</button>
           </div>
-          <div id="activePlanLabel" class="active-plan-readonly">Tối ưu theo khu vực (Đề xuất)</div>
+          <div id="activePlanLabel" class="active-plan-readonly">Hybrid Smart (Recommended)</div>
         </div>
         <div class="field-group">
-          <label for="roleSelect">Vai trò</label>
+          <label for="roleSelect">Role</label>
           <select id="roleSelect" class="input-control">
-            <option value="OPERATOR">Nhân viên trực</option>
-            <option value="ADMIN">Quản trị viên</option>
+            <option value="OPERATOR">Gate Operator</option>
+            <option value="ADMIN">Administrator</option>
           </select>
         </div>
       </div>
@@ -77,69 +77,69 @@
     <div class="main-wrap">
       <!-- Context-Aware Topbar -->
       <header class="topbar">
-        <h1 id="pageTitle">Sơ đồ bãi xe</h1>
+        <h1 id="pageTitle">Live Map</h1>
 
         <!-- View 1 Topbar Actions -->
         <div class="topbar-controls topbar-group" id="topbar-twin">
-          <span class="clock-chip mono" id="clockLabel" title="Thời gian hiện tại trong mô phỏng">--:--:--</span>
-          <div class="segmented" role="group" aria-label="Tốc độ mô phỏng">
+          <span class="clock-chip mono" id="clockLabel" title="Current simulation time">--:--:--</span>
+          <div class="segmented" role="group" aria-label="Simulation speed">
             <button class="seg-btn active" data-speed="1" type="button">1x</button>
             <button class="seg-btn" data-speed="2" type="button">2x</button>
             <button class="seg-btn" data-speed="5" type="button">5x</button>
           </div>
-          <button id="resetBtn" class="btn btn-outline btn-sm" type="button">Đặt lại</button>
-          <button id="simToggleBtn" class="btn btn-primary btn-sm" type="button">Chạy mô phỏng</button>
+          <button id="resetBtn" class="btn btn-outline btn-sm" data-admin-only="true" type="button">Reset</button>
+          <button id="simToggleBtn" class="btn btn-primary btn-sm" type="button">Run Simulation</button>
         </div>
 
         <!-- View 2 Topbar Actions -->
         <div class="topbar-controls topbar-group hidden" id="topbar-hardware">
-          <button id="applyHardwareBtn" class="btn btn-ghost btn-sm" type="button">Áp dụng lên sơ đồ</button>
-          <button id="runFastSimBtn" class="btn btn-outline btn-sm" type="button">Mô phỏng nhanh</button>
-          <button id="runVisualSimBtn" class="btn btn-primary btn-sm" type="button">Mô phỏng trên sơ đồ</button>
+          <button id="applyHardwareBtn" class="btn btn-ghost btn-sm" type="button">Apply to Map</button>
+          <button id="runFastSimBtn" class="btn btn-outline btn-sm" type="button">Fast Simulation</button>
+          <button id="runVisualSimBtn" class="btn btn-primary btn-sm" type="button">Visual Simulation</button>
         </div>
 
         <!-- View 3 Topbar Actions -->
         <div class="topbar-controls topbar-group hidden" id="topbar-analytics">
-          <button id="roiCsvBtn" class="btn btn-outline btn-sm" type="button">Tải bảng Excel</button>
-          <button id="roiHtmlBtn" class="btn btn-emerald btn-sm" type="button">Xuất báo cáo PDF</button>
+          <button id="roiCsvBtn" class="btn btn-outline btn-sm" type="button">Export CSV</button>
+          <button id="roiHtmlBtn" class="btn btn-emerald btn-sm" type="button">Export Report</button>
         </div>
 
         <!-- View 4 Topbar Actions -->
         <div class="topbar-controls topbar-group hidden" id="topbar-operations">
           <div class="find-box">
-            <input id="findCarInput" type="text" class="input-control mono" placeholder="Biển số hoặc mã ô" aria-label="Tìm biển số hoặc mã ô" />
-            <button id="findCarBtn" class="btn btn-primary btn-sm" type="button">Tìm xe</button>
+            <input id="findCarInput" type="text" class="input-control mono" placeholder="Plate or bay ID" aria-label="Search plate or bay ID" />
+            <button id="findCarBtn" class="btn btn-primary btn-sm" type="button">Find</button>
           </div>
         </div>
       </header>
 
       <main class="content">
-        <!-- VIEW 1: SƠ ĐỒ BÃI XE -->
+        <!-- VIEW 1: GARAGE MAP -->
         <section class="view active" id="view-twin">
-          <div class="metric-rail metric-rail-3" aria-label="Tổng quan bãi xe">
+          <div class="metric-rail metric-rail-3" id="twinMetricRail" aria-label="Garage overview">
             <div class="metric-cell">
-              <span class="metric-label">Ô trống</span>
+              <span class="metric-label">Available Bays</span>
               <div class="metric-val tabular" id="kpiAvailable">-- / --</div>
-              <span class="metric-meta" id="kpiOccMeta">0% đang sử dụng</span>
+              <span class="metric-meta" id="kpiOccMeta">0% occupied</span>
             </div>
-            <div class="metric-cell">
-              <span class="metric-label">Doanh thu</span>
+            <div class="metric-cell" data-admin-only="true">
+              <span class="metric-label">Revenue</span>
               <div class="metric-val tabular accent-blue" id="kpiRevenue">0 ₫</div>
-              <span class="metric-meta" id="kpiAccruedMeta">Tạm tính xe đang gửi: 0 ₫</span>
-              <span class="metric-meta surge-meta hidden" id="kpiSurgeMeta">Giá linh hoạt: ×1.0</span>
+              <span class="metric-meta" id="kpiAccruedMeta">Accrued active stays: 0 ₫</span>
+              <span class="metric-meta surge-meta hidden" id="kpiSurgeMeta">Dynamic pricing: ×1.0</span>
             </div>
             <div class="metric-cell ev-cell" id="evMetricCell">
               <div>
-                <span class="metric-label">Trạm sạc xe điện (ô tô)</span>
+                <span class="metric-label">EV Chargers (Cars)</span>
                 <div class="metric-val tabular" id="kpiEvStatus">-- / --</div>
                 <div class="ev-power-row">
-                  <span class="metric-meta" id="kpiEvMeta">Tầng 2</span>
+                  <span class="metric-meta" id="kpiEvMeta">Floor 2</span>
                   <span class="meta-sep">·</span>
-                  <span class="metric-meta" id="kpiEvPowerMeta">Tải: 0 / 120 kW</span>
-                  <button class="btn-link btn-link-sm" id="openEvPowerModalBtn" type="button">Biểu đồ tải</button>
+                  <span class="metric-meta" id="kpiEvPowerMeta">Load: 0 / 120 kW</span>
+                  <button class="btn-link btn-link-sm" id="openEvPowerModalBtn" type="button">Load Chart</button>
                 </div>
               </div>
-              <button id="quickAddDcBtn" class="btn btn-cyan btn-sm hidden" type="button">+ Lắp trụ sạc</button>
+              <button id="quickAddDcBtn" class="btn btn-cyan btn-sm hidden" type="button">+ Add Charger</button>
             </div>
           </div>
 
@@ -147,130 +147,144 @@
             <div class="guided-run-bar hidden" id="guidedRunBar" role="status" aria-live="polite">
               <div class="guided-run-main">
                 <div class="guided-run-head">
-                  <strong id="guidedRunTitle">Đang mô phỏng 1 ngày vận hành</strong>
-                  <span class="guided-run-meta tabular" id="guidedRunMeta">0% · 0 / 12 giờ</span>
+                  <strong id="guidedRunTitle">Simulating 1 operating day</strong>
+                  <span class="guided-run-meta tabular" id="guidedRunMeta">0% · 0 / 12 hours</span>
                 </div>
                 <div class="guided-progress-track">
                   <div class="guided-progress-fill" id="guidedProgressFill" style="width:0%"></div>
                 </div>
-                <div class="guided-counters" id="guidedCountersText">Xe đã phục vụ: 0 · Bỏ hàng: 0 · Sạc điện: 0.0 kWh · Doanh thu tạm: 0 ₫</div>
+                <div class="guided-counters" id="guidedCountersText">Served: 0 · Balked: 0 · EV Energy: 0.0 kWh · Est. Revenue: 0 ₫</div>
               </div>
               <div class="guided-run-actions">
-                <button id="guidedFinishNowBtn" class="btn btn-primary btn-sm" type="button">Hoàn tất &amp; tính kết quả ngay</button>
-                <button id="guidedViewAnalyticsBtn" class="btn btn-emerald btn-sm hidden" type="button">Xem kết quả tài chính</button>
-                <button id="guidedDismissBtn" class="btn btn-ghost btn-sm hidden" type="button">Đóng</button>
+                <button id="guidedFinishNowBtn" class="btn btn-primary btn-sm" type="button">Finish &amp; Compute Now</button>
+                <button id="guidedViewAnalyticsBtn" class="btn btn-emerald btn-sm hidden" data-admin-only="true" type="button">View Financial Results</button>
+                <button id="guidedDismissBtn" class="btn btn-ghost btn-sm hidden" type="button">Close</button>
               </div>
             </div>
 
             <div class="canvas-toolbar">
-              <div class="floor-tabs" id="floorTabs" role="tablist" aria-label="Chọn tầng">
-                <button class="floor-tab active" role="tab" aria-selected="true" data-floor="1" type="button">Tầng 1 <span class="tab-count" id="f1Count">trống --/20</span></button>
-                <button class="floor-tab" role="tab" aria-selected="false" data-floor="2" type="button">Tầng 2 <span class="tab-count" id="f2Count">trống --/25</span></button>
-                <button class="floor-tab" role="tab" aria-selected="false" data-floor="3" type="button">Tầng 3 <span class="tab-count" id="f3Count">trống --/15</span></button>
+              <div class="floor-summary-label" id="floorSummaryLabel">
+                <strong>All Floors Overview</strong>
+                <span class="tab-count" id="f0Count">open --/--</span>
               </div>
               <div class="toolbar-actions">
                 <div class="menu-wrap">
                   <button id="quickMenuBtn" class="btn btn-outline btn-sm" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="quickMenuPopover">
-                    Thử nhanh
+                    Quick Scenarios
                     <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="m6 9 6 6 6-6"></path>
                     </svg>
                   </button>
-                  <div class="menu-popover hidden" id="quickMenuPopover" role="menu" aria-label="Tình huống thử nhanh">
-                    <button class="menu-item" role="menuitem" data-demo="resident" type="button">Xe cư dân vào làn thẻ</button>
-                    <button class="menu-item" role="menuitem" data-demo="ev" type="button">Xe điện tìm trụ sạc</button>
-                    <button class="menu-item" role="menuitem" data-demo="vip" type="button">Xe VIP / Đặt trước</button>
-                    <button class="menu-item" role="menuitem" data-demo="violation" type="button">Xe đỗ sai khu vực</button>
-                    <button class="menu-item" role="menuitem" data-demo="lock" type="button">Khóa chống trộm chặn ra</button>
+                  <div class="menu-popover hidden" id="quickMenuPopover" role="menu" aria-label="Quick test scenarios">
+                    <button class="menu-item" role="menuitem" data-demo="resident" type="button">Resident car via RFID lane</button>
+                    <button class="menu-item" role="menuitem" data-demo="ev" type="button">EV seeking charging bay</button>
+                    <button class="menu-item" role="menuitem" data-demo="vip" type="button">VIP / Pre-booking</button>
+                    <button class="menu-item" role="menuitem" data-demo="violation" type="button">Parking violation</button>
+                    <button class="menu-item" role="menuitem" data-demo="lock" type="button">Anti-theft lock block</button>
                   </div>
                 </div>
-                <button id="openGateDrawerBtn" class="btn btn-outline btn-sm" type="button">Điều khiển cổng</button>
-                <button id="openLogDrawerBtn" class="btn btn-ghost btn-sm" type="button">Nhật ký <span class="count-dot" id="logCountBadge">0</span></button>
+                <button id="openGateDrawerBtn" class="btn btn-outline btn-sm" type="button">Gate Control</button>
+                <button id="openLogDrawerBtn" class="btn btn-ghost btn-sm" type="button">Log <span class="count-dot" id="logCountBadge">0</span></button>
               </div>
             </div>
 
-            <div class="canvas-stage" id="canvasStage">
-              <canvas id="twinCanvas" role="img" aria-label="Sơ đồ trực quan bãi đỗ xe theo tầng"></canvas>
-              <div class="canvas-tooltip" id="canvasTooltip" role="status" aria-live="polite"></div>
+            <div class="twin-split-layout">
+              <div class="canvas-stage" id="canvasStage">
+                <canvas id="twinCanvas" role="img" aria-label="Interactive multi-floor garage map"></canvas>
+                <div class="canvas-tooltip" id="canvasTooltip" role="status" aria-live="polite"></div>
+              </div>
+
+              <aside class="gate-guard-panel" id="gateGuardPanel" aria-label="Gate Guard Panel">
+                <div class="gate-guard-head">
+                  <div class="gate-guard-title">
+                    <strong>Gate Guard</strong>
+                    <span class="badge badge-neutral" id="gatePendingCount">0 waiting</span>
+                  </div>
+                  <button id="toggleManualGateBtn" class="btn btn-outline btn-sm" type="button">Auto</button>
+                </div>
+                <div class="gate-tabs" role="tablist" aria-label="Gate direction">
+                  <button class="gate-tab active" role="tab" aria-selected="true" data-gtab="ENTRY" id="gateTabEntry" type="button">Entry Gate (0)</button>
+                  <button class="gate-tab" role="tab" aria-selected="false" data-gtab="EXIT" id="gateTabExit" type="button">Exit Gate (0)</button>
+                </div>
+                <div class="gate-guard-list" id="gateGuardList">
+                  <div class="gate-empty">Switch to Manual mode to hold vehicles at the barrier and approve each pass.</div>
+                </div>
+              </aside>
             </div>
 
             <div class="canvas-footer">
               <div class="footer-status-col">
                 <div class="status-line" id="statusLine">
                   <span class="status-line-dot" id="statusLineDot"></span>
-                  <span id="telemetryText">Hệ thống sẵn sàng.</span>
+                  <span id="telemetryText">System ready.</span>
                 </div>
-                <span class="footer-plan-meta" id="planCapText">Đang tải thông tin gói thiết bị...</span>
+                <span class="footer-plan-meta" id="planCapText">Loading hardware plan summary...</span>
               </div>
               <div class="canvas-legend">
-                <span><i class="lg-dot lg-green"></i>Trống</span>
-                <span><i class="lg-dot lg-red"></i>Có xe</span>
-                <span><i class="lg-dot lg-cyan"></i>Có trụ sạc</span>
-                <span><i class="lg-dot lg-amber"></i>VIP / Đặt trước</span>
-                <span><i class="lg-dot lg-cam"></i>Camera ô</span>
+                <span><i class="lg-dot lg-green"></i>Transient</span>
+                <span><i class="lg-dot lg-teal"></i>Shared</span>
+                <span><i class="lg-dot lg-purple"></i>Resident</span>
+                <span><i class="lg-dot lg-cyan"></i>EV Charger</span>
+                <span><i class="lg-dot lg-amber"></i>VIP</span>
+                <span><i class="lg-dot lg-orange"></i>Reserved</span>
+                <span><i class="lg-dot lg-red"></i>Occupied</span>
+                <span><i class="lg-dot lg-cam"></i>Bay Camera</span>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- VIEW 2: THIẾT BỊ & CHI PHÍ -->
+        <!-- VIEW 2: HARDWARE & COSTS -->
         <section class="view" id="view-hardware">
           <div class="metric-rail metric-rail-3">
             <div class="metric-cell">
-              <span class="metric-label">Tổng chi phí đầu tư</span>
+              <span class="metric-label">Total Setup Cost</span>
               <div class="metric-val tabular accent-blue" id="hwTotalCapex">0 ₫</div>
-              <span class="metric-meta" id="hwConfigName">Gói kết hợp</span>
             </div>
             <div class="metric-cell">
-              <span class="metric-label">Lợi nhuận / tháng (từ mô phỏng)</span>
-              <div class="metric-val tabular metric-pending" id="hwLiveNet">Chưa mô phỏng</div>
-              <span class="metric-meta" id="hwMaintMeta">Bảo trì: 0 ₫/tháng</span>
+              <span class="metric-label">Monthly Profit (simulated)</span>
+              <div class="metric-val tabular metric-pending" id="hwLiveNet">Not simulated</div>
             </div>
             <div class="metric-cell">
-              <span class="metric-label">Thời gian hoàn vốn</span>
-              <div class="metric-val tabular metric-pending" id="hwLivePayback">Chờ mô phỏng</div>
-              <span class="metric-meta" id="hwGateSpeed">Thời gian qua cổng: —</span>
+              <span class="metric-label">Payback Time</span>
+              <div class="metric-val tabular metric-pending" id="hwLivePayback">Pending</div>
             </div>
           </div>
 
           <div class="sheet panel-pad hw-setup-sheet">
             <div class="hw-setup-bar">
-              <div class="preset-group" role="group" aria-label="Mức tự động hóa mẫu">
-                <button class="btn btn-outline btn-sm" data-preset="GATE_ONLY" type="button">Tiết kiệm</button>
-                <button class="btn btn-outline btn-sm" data-preset="ZONE_COUNTER" type="button">Tiêu chuẩn</button>
-                <button class="btn btn-outline btn-sm" data-preset="HYBRID_SMART" type="button">Tối ưu</button>
-                <button class="btn btn-outline btn-sm" data-preset="FULL_PGS" type="button">Giám sát 100%</button>
-                <button id="hwCompareBtn" class="btn-link" type="button">So sánh 4 mức</button>
+              <div class="preset-group" role="group" aria-label="Preset Plans">
+                <button class="btn btn-outline btn-sm" data-preset="GATE_ONLY" type="button">Budget</button>
+                <button class="btn btn-outline btn-sm" data-preset="ZONE_COUNTER" type="button">Standard</button>
+                <button class="btn btn-outline btn-sm" data-preset="HYBRID_SMART" type="button">Hybrid Smart</button>
+                <button class="btn btn-outline btn-sm" data-preset="FULL_PGS" type="button">Full PGS</button>
+                <button id="hwCompareBtn" class="btn-link" type="button">Compare Plans</button>
               </div>
               <div class="hw-scale-right">
-                <span id="scaleSummaryText" class="scale-summary-text">60 ô · 3 tầng · 2/2 làn · 28% xe điện</span>
-                <button id="toggleScaleBtn" class="btn btn-outline btn-sm" type="button">Tùy chỉnh quy mô</button>
+                <span id="scaleSummaryText" class="scale-summary-text">60 bays · 3 floors · 2/2 lanes · 28% EV</span>
+                <button id="toggleScaleBtn" class="btn btn-outline btn-sm" type="button">Garage Size</button>
+                <button id="staleVisualSimBtn" class="btn btn-primary btn-sm" type="button">Simulate Now</button>
               </div>
-            </div>
-
-            <div id="simStaleBanner" class="sim-stale-banner hidden">
-              <span>Cấu hình thiết bị hoặc đơn giá đã thay đổi. Chạy mô phỏng để xem vận hành thực tế và tính lại chi phí.</span>
-              <button id="staleVisualSimBtn" class="btn btn-primary btn-sm" type="button">Mô phỏng ngay</button>
             </div>
 
             <div class="scale-grid hidden" id="scaleEditor">
               <div class="field-group span-2">
-                <label for="projectNameInput">Tên dự án</label>
-                <input id="projectNameInput" type="text" class="input-control" value="Tòa nhà Phức hợp 3 Tầng — 60 Ô" />
+                <label for="projectNameInput">Project Name</label>
+                <input id="projectNameInput" type="text" class="input-control" value="3-Floor Mixed Garage - 60 Bays" />
               </div>
-              <div class="field-group"><label for="paramSpots">Tổng số ô</label><input id="paramSpots" type="number" min="20" max="1000" step="10" value="60" class="input-control tabular" /></div>
-              <div class="field-group"><label for="paramFloors">Số tầng</label><input id="paramFloors" type="number" min="1" max="6" value="3" class="input-control tabular" /></div>
-              <div class="field-group"><label for="paramEntryLanes">Làn vào</label><input id="paramEntryLanes" type="number" min="1" max="8" value="2" class="input-control tabular" /></div>
-              <div class="field-group"><label for="paramExitLanes">Làn ra</label><input id="paramExitLanes" type="number" min="1" max="8" value="2" class="input-control tabular" /></div>
-              <div class="field-group"><label for="paramSubstationKw">Công suất trạm điện (kW)</label><input id="paramSubstationKw" type="number" min="40" max="5000" step="20" value="120" class="input-control tabular" /></div>
-              <div class="field-group"><label for="paramEvPct">Tỷ lệ xe điện (%)</label><input id="paramEvPct" type="number" min="5" max="70" step="5" value="28" class="input-control tabular" /></div>
-              <div class="field-group"><label for="paramQuotaPct">Giữ chỗ cư dân (%)</label><input id="paramQuotaPct" type="number" min="0" max="80" step="5" value="30" class="input-control tabular" /></div>
+              <div class="field-group"><label for="paramSpots">Total Bays</label><input id="paramSpots" type="number" min="20" max="1000" step="10" value="60" class="input-control tabular" /></div>
+              <div class="field-group"><label for="paramFloors">Floors</label><input id="paramFloors" type="number" min="1" max="6" value="3" class="input-control tabular" /></div>
+              <div class="field-group"><label for="paramEntryLanes">Entry Lanes</label><input id="paramEntryLanes" type="number" min="1" max="8" value="2" class="input-control tabular" /></div>
+              <div class="field-group"><label for="paramExitLanes">Exit Lanes</label><input id="paramExitLanes" type="number" min="1" max="8" value="2" class="input-control tabular" /></div>
+              <div class="field-group"><label for="paramSubstationKw">Power Limit (kW)</label><input id="paramSubstationKw" type="number" min="40" max="5000" step="20" value="120" class="input-control tabular" /></div>
+              <div class="field-group"><label for="paramEvPct">EV Share (%)</label><input id="paramEvPct" type="number" min="5" max="70" step="5" value="28" class="input-control tabular" /></div>
+              <div class="field-group"><label for="paramQuotaPct">Resident Quota (%)</label><input id="paramQuotaPct" type="number" min="0" max="80" step="5" value="30" class="input-control tabular" /></div>
               <div class="field-group">
-                <label for="paramScenario">Mức độ đông xe</label>
+                <label for="paramScenario">Traffic Level</label>
                 <select id="paramScenario" class="input-control">
-                  <option value="OFFICE_WEEKDAY">Ngày thường</option>
-                  <option value="MALL_WEEKEND">Cuối tuần đông</option>
-                  <option value="EVENT_SURGE">Cao điểm sự kiện</option>
+                  <option value="OFFICE_WEEKDAY">Weekday Office</option>
+                  <option value="MALL_WEEKEND">Weekend Mall</option>
+                  <option value="EVENT_SURGE">Event Surge</option>
                 </select>
               </div>
             </div>
@@ -278,121 +292,133 @@
 
           <div class="sheet panel-pad">
             <div class="panel-head">
-              <h2>Danh sách thiết bị</h2>
-              <button id="resetPricingBtn" class="btn-link" type="button">Đặt lại đơn giá gốc</button>
+              <h2>Device List</h2>
+              <button id="resetPricingBtn" class="btn-link" type="button">Reset Prices</button>
             </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Thiết bị</th>
-                    <th class="center">Số lượng</th>
-                    <th class="right">Đơn giá (triệu ₫)</th>
-                    <th class="right">Bảo trì/tháng (nghìn ₫)</th>
-                    <th class="right">Thành tiền</th>
+                    <th>Device</th>
+                    <th class="center">Quantity</th>
+                    <th class="right">Unit Price (M ₫)</th>
+                    <th class="right">Maint./mo (k ₫)</th>
+                    <th class="right">Subtotal</th>
                   </tr>
                 </thead>
                 <tbody id="bomTableBody"></tbody>
               </table>
             </div>
             <div id="evTransformerNote" class="cost-scope-note cost-scope-warn hidden"></div>
-            <p class="cost-scope-note">Chi phí đầu tư chỉ gồm thiết bị bãi xe — chưa bao gồm xây lắp, nâng cấp trạm biến áp/PCCC, thuê mặt bằng, khấu hao và thuế.</p>
           </div>
-
-          <details class="sheet disclosure-sheet">
-            <summary class="disclosure-summary">
-              <span>Thử lắp thêm thiết bị riêng lẻ</span>
-              <span class="subtitle">Ước tính nhanh lợi nhuận tăng thêm và thời gian hoàn vốn riêng của từng hạng mục</span>
-            </summary>
-            <div class="disclosure-body">
-              <div class="trial-bar">
-                <select id="trialDeviceSelect" class="input-control" aria-label="Thiết bị muốn thử thêm"></select>
-                <input id="trialQtyInput" type="number" min="1" max="30" value="2" class="input-control tabular qty-input" aria-label="Số lượng" />
-                <button id="evalMarginalBtn" class="btn btn-primary btn-sm" type="button">Tính hiệu quả</button>
-                <button id="commitTrialBtn" class="btn btn-outline btn-sm" type="button">Thêm vào danh sách</button>
-              </div>
-              <div id="marginalResultBox" class="marginal-result">
-                Chọn một thiết bị và số lượng để xem mức thay đổi lợi nhuận và thời gian hoàn vốn riêng.
-              </div>
-            </div>
-          </details>
         </section>
 
-        <!-- VIEW 3: TÀI CHÍNH & HOÀN VỐN -->
+        <!-- VIEW 3: ANALYTICS & ROI -->
         <section class="view" id="view-analytics">
           <div class="analytics-top-bar">
-            <div class="subtabs" role="tablist" aria-label="Chế độ xem tài chính">
-              <button class="subtab active" role="tab" aria-selected="true" data-atab="overview" type="button">Tổng quan &amp; Hoàn vốn</button>
-              <button class="subtab" role="tab" aria-selected="false" data-atab="history" type="button">Lịch sử mô phỏng <span class="count-dot" id="simRunsCountBadge">1</span></button>
-              <button class="subtab" role="tab" aria-selected="false" data-atab="engineering" type="button">Kỹ thuật &amp; Thuật toán</button>
+            <div class="subtabs" role="tablist" aria-label="Financial views">
+              <button class="subtab active" role="tab" aria-selected="true" data-atab="overview" type="button">Overview</button>
+              <button class="subtab" role="tab" aria-selected="false" data-atab="plans" type="button">Plan Comparison</button>
+              <button class="subtab" role="tab" aria-selected="false" data-atab="history" type="button">Simulation History <span class="count-dot" id="simRunsCountBadge">1</span></button>
+              <button class="subtab" role="tab" aria-selected="false" data-atab="engineering" type="button">Rules &amp; Power</button>
             </div>
-            <span class="subtitle" id="analyticsScaleMeta">Quy mô tính toán: 60 ô · 3 tầng · 2 làn vào / 2 làn ra</span>
+            <span class="subtitle" id="analyticsScaleMeta">Scale: 60 bays · 3 floors · 2 entry / 2 exit lanes</span>
           </div>
 
-          <!-- Sub-tab 1: Tổng quan & Hoàn vốn -->
+          <!-- Sub-tab: Plan Comparison -->
+          <div class="atab-panel hidden" id="atab-plans" role="tabpanel">
+            <div class="sheet panel-pad">
+              <div class="panel-head">
+                <div>
+                  <h2>Hardware Plan Comparison</h2>
+                  <span class="subtitle">Core differences between the 4 preset hardware packages (auto-scaled to your garage size)</span>
+                </div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Criteria</th>
+                      <th>Budget</th>
+                      <th>Standard</th>
+                      <th>Hybrid (Recommended)</th>
+                      <th>Full PGS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><strong>License Plate Cameras (LPR)</strong></td><td>Entry lanes only</td><td>~60% of lanes</td><td>All entry &amp; exit lanes</td><td>All entry &amp; exit lanes</td></tr>
+                    <tr><td><strong>UHF Card Reader / Fast Barrier</strong></td><td>Minimal, standard barrier</td><td>Partial lanes</td><td>All entry &amp; exit lanes</td><td>All entry &amp; exit lanes</td></tr>
+                    <tr><td><strong>Floor Vehicle Counter</strong></td><td>None</td><td>Yes (ramp sensors)</td><td>Yes (ramp sensors)</td><td>Yes (ramp sensors)</td></tr>
+                    <tr><td><strong>Per-Bay PGS Camera</strong></td><td>None</td><td>None</td><td>~1/3 of bays (key zones)</td><td><strong>100% of bays</strong></td></tr>
+                    <tr><td><strong>Smart Floor Locks (VIP / Reserved)</strong></td><td>None</td><td>Low</td><td>Medium</td><td>High</td></tr>
+                    <tr><td><strong>ECO Lighting Controller</strong></td><td>None</td><td>Up to 1 floor</td><td>~Half of floors</td><td>All floors</td></tr>
+                    <tr><td><strong>EV Chargers</strong></td><td>Minimal (moto + AC)</td><td>Moderate (moto + AC)</td><td>Many (moto + AC)</td><td>Highest + <strong>60kW DC Fast</strong></td></tr>
+                    <tr><td><strong>Auto Wrong-Spot Checks</strong></td><td>None</td><td>None</td><td>Key zones (EV / VIP / Reserved)</td><td><strong>Entire garage</strong></td></tr>
+                    <tr><td><strong>Best For</strong></td><td>Small lots, low budget</td><td>Mid-size apartments / offices</td><td>Mixed-use garages (balanced ROI)</td><td>Large malls, full automation</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-tab 1: Overview & Payback -->
           <div class="atab-panel active" id="atab-overview" role="tabpanel">
             <div class="sim-provenance-bar" id="analyticsSimBanner">
-              <span id="analyticsSimBannerText">Đang tải dữ liệu lần mô phỏng gần nhất...</span>
+              <span id="analyticsSimBannerText">Loading latest simulation run...</span>
               <div class="btn-group hidden" id="analyticsStaleActions">
-                <button id="analyticsFastSimBtn" class="btn btn-outline btn-sm" type="button">Mô phỏng nhanh</button>
-                <button id="analyticsVisualSimBtn" class="btn btn-primary btn-sm" type="button">Mô phỏng trên sơ đồ</button>
+                <button id="analyticsFastSimBtn" class="btn btn-outline btn-sm" type="button">Fast Simulation</button>
+                <button id="analyticsVisualSimBtn" class="btn btn-primary btn-sm" type="button">Visual Simulation</button>
               </div>
             </div>
 
             <div class="sheet summary-sheet">
               <div class="metric-rail-3 summary-top-row">
                 <div class="metric-cell">
-                  <span class="metric-label">Chi phí đầu tư</span>
+                  <span class="metric-label">Setup Cost</span>
                   <div class="metric-val tabular accent-blue" id="roiProjCapex">—</div>
-                  <span class="metric-meta" id="roiProjPlan">Cấu hình đang chọn</span>
                 </div>
                 <div class="metric-cell">
-                  <span class="metric-label">Lãi ròng dự kiến / tháng</span>
+                  <span class="metric-label">Monthly Profit</span>
                   <div class="metric-val tabular accent-emerald" id="roiProjNet">—</div>
-                  <span class="metric-meta" id="roiProjRevOpex">Doanh thu — · Vận hành —</span>
                 </div>
                 <div class="metric-cell">
-                  <span class="metric-label">Thời gian hoàn vốn</span>
+                  <span class="metric-label">Payback Time</span>
                   <div class="metric-val tabular" id="roiProjPayback">—</div>
-                  <span class="metric-meta" id="roiProjWait">Chờ cổng trung bình: —</span>
                 </div>
               </div>
-              <p class="cost-scope-note cost-scope-inset">Chi phí đầu tư chỉ gồm thiết bị bãi xe — chưa bao gồm xây lắp, nâng cấp trạm biến áp/PCCC, thuê mặt bằng, khấu hao và thuế.</p>
-              <div class="data-strip-4" id="simOperationalStrip" aria-label="Dữ liệu vận hành tạo bởi mô phỏng">
+              <div class="data-strip-4" id="simOperationalStrip" aria-label="Simulation operational metrics">
                 <div class="strip-cell">
-                  <span class="metric-label">Lưu lượng phục vụ</span>
+                  <span class="metric-label">Cars Served</span>
                   <div class="strip-val tabular" id="opServed">—</div>
-                  <span class="metric-meta" id="opServedMeta">Bỏ hàng: — · Hết ô: —</span>
                 </div>
                 <div class="strip-cell">
-                  <span class="metric-label">Hoạt động sạc điện</span>
+                  <span class="metric-label">EV Charging</span>
                   <div class="strip-val tabular" id="opEvSessions">—</div>
-                  <span class="metric-meta" id="opEvMeta">Điện sạc: —</span>
                 </div>
                 <div class="strip-cell">
-                  <span class="metric-label">Kiểm soát đỗ sai</span>
+                  <span class="metric-label">Wrong-Spot Checks</span>
                   <div class="strip-val tabular" id="opViolations">—</div>
-                  <span class="metric-meta" id="opViolationsMeta">Bỏ lọt: —</span>
                 </div>
                 <div class="strip-cell">
-                  <span class="metric-label">Mức sử dụng bãi</span>
+                  <span class="metric-label">Fullness</span>
                   <div class="strip-val tabular" id="opOccupancy">—</div>
-                  <span class="metric-meta" id="opOccMeta">Cao điểm: —</span>
                 </div>
               </div>
-              <div class="summary-caption" id="opEvidenceSubtitle">Trung bình mỗi ngày qua 12 ngày mô phỏng — mọi khoản thu và chi phí bên trên đều tính từ các số liệu vận hành này.</div>
             </div>
 
             <div class="charts-grid">
               <div class="sheet panel-pad">
                 <div class="panel-head">
-                  <h2>Dòng tiền tích lũy (36 tháng)</h2>
+                  <h2>Money Over 36 Months</h2>
                 </div>
                 <div id="cashflowChart" class="chart-host"></div>
               </div>
               <div class="sheet panel-pad">
                 <div class="panel-head">
-                  <h2>Doanh thu theo nhóm khách</h2>
+                  <div>
+                    <h2>Income by Customer Type</h2>
+                    <span class="subtitle">Total completed sessions in current SQLite DB (including EV energy)</span>
+                  </div>
                 </div>
                 <div id="customerRevChart" class="chart-host"></div>
               </div>
@@ -400,19 +426,19 @@
 
             <div class="sheet panel-pad">
               <div class="panel-head">
-                <h2>So sánh các phương án đầu tư</h2>
+                <h2>Plan Comparison</h2>
               </div>
               <div class="table-wrap">
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Phương án</th>
-                      <th class="right">Chi phí đầu tư</th>
-                      <th class="right">Doanh thu/tháng</th>
-                      <th class="right">Vận hành/tháng</th>
-                      <th class="right">Lãi ròng/tháng</th>
-                      <th class="right">Hoàn vốn</th>
-                      <th>Ghi chú</th>
+                      <th>Plan</th>
+                      <th class="right">Setup Cost</th>
+                      <th class="right">Revenue/mo</th>
+                      <th class="right">Cost / mo</th>
+                      <th class="right">Profit / mo</th>
+                      <th class="right">Payback</th>
+                      <th>Notes</th>
                     </tr>
                   </thead>
                   <tbody id="roiTableBody"></tbody>
@@ -421,28 +447,28 @@
             </div>
           </div>
 
-          <!-- Sub-tab 2: Lịch sử mô phỏng -->
+          <!-- Sub-tab 2: Simulation History -->
           <div class="atab-panel hidden" id="atab-history" role="tabpanel">
             <div class="sheet panel-pad">
               <div class="panel-head">
                 <div>
-                  <h2>Lịch sử các lần mô phỏng đã chạy</h2>
-                  <span class="subtitle">Bấm “Xem” để chuyển về Tổng quan với đúng bộ dữ liệu của lần chạy đó</span>
+                  <h2>Simulation Run History</h2>
+                  <span class="subtitle">Click View to load that run into Overview</span>
                 </div>
               </div>
               <div class="table-wrap">
                 <table class="data-table">
                   <thead>
                     <tr>
-                      <th>Lần chạy</th>
-                      <th>Cấu hình</th>
-                      <th class="right">Đầu tư</th>
-                      <th class="right">Phục vụ / Bỏ hàng</th>
-                      <th class="right">Sạc điện</th>
-                      <th class="right">Chi phí / tháng</th>
-                      <th class="right">Lãi ròng / tháng</th>
-                      <th class="right">Hoàn vốn</th>
-                      <th class="center">Thao tác</th>
+                      <th>Run</th>
+                      <th>Config</th>
+                      <th class="right">CapEx</th>
+                      <th class="right">Served / Balked</th>
+                      <th class="right">EV Energy</th>
+                      <th class="right">Cost / mo</th>
+                      <th class="right">Net / mo</th>
+                      <th class="right">Payback</th>
+                      <th class="center">Action</th>
                     </tr>
                   </thead>
                   <tbody id="simHistoryTableBody"></tbody>
@@ -453,83 +479,83 @@
             <div class="sheet summary-sheet">
               <div class="panel-head panel-head-pad">
                 <div>
-                  <h2>Kết quả phiên đang chạy trên sơ đồ</h2>
-                  <span class="subtitle">Tính tạm trên các lượt xe đã hoàn tất ra cổng trong phiên quan sát hiện tại</span>
+                  <h2>Current Live Session</h2>
+                  <span class="subtitle">Provisional figures from vehicles that exited during the current live session</span>
                 </div>
               </div>
               <div class="data-strip-3">
                 <div class="strip-cell">
-                  <span class="metric-label">Doanh thu tạm tính</span>
+                  <span class="metric-label">Est. Revenue</span>
                   <div class="strip-val tabular accent-blue" id="pnlGross">0 ₫</div>
-                  <span class="metric-meta" id="pnlHours">Theo thời gian mô phỏng</span>
+                  <span class="metric-meta" id="pnlHours">By simulated time</span>
                 </div>
                 <div class="strip-cell">
-                  <span class="metric-label">Chi phí vận hành phiên này</span>
+                  <span class="metric-label">Running Cost</span>
                   <div class="strip-val tabular accent-amber" id="pnlOpex">0 ₫</div>
-                  <span class="metric-meta" id="pnlEcoSaved">Tiết kiệm điện tầng 3: 0 ₫</span>
+                  <span class="metric-meta" id="pnlEcoSaved">Floor 3 Eco saved: 0 ₫</span>
                 </div>
                 <div class="strip-cell">
-                  <span class="metric-label">Chênh lệch thu − chi</span>
+                  <span class="metric-label">Profit (In - Out)</span>
                   <div class="strip-val tabular" id="pnlNet">0 ₫</div>
-                  <span class="metric-meta" id="pnlMargin">Biên lợi nhuận: 0%</span>
+                  <span class="metric-meta" id="pnlMargin">Profit margin: 0%</span>
                 </div>
               </div>
-              <div class="summary-caption" id="opexBreakdownText">Đang tính chi tiết chi phí...</div>
+              <div class="summary-caption" id="opexBreakdownText">Calculating cost breakdown...</div>
             </div>
           </div>
 
-          <!-- Sub-tab 3: Kỹ thuật & Thuật toán -->
+          <!-- Sub-tab 3: Algorithms & Load -->
           <div class="atab-panel hidden" id="atab-engineering" role="tabpanel">
             <div class="sheet panel-pad">
               <div class="panel-head">
                 <div>
-                  <h2>Đối chứng 3 cách xếp ô</h2>
-                  <span class="subtitle">So sánh công bằng cả 3 cách xếp ô trên cùng một tập lượt xe</span>
+                  <h2>Parking Rules Test</h2>
+                  <span class="subtitle">Fairly compare all 3 allocation strategies on the exact same traffic stream</span>
                 </div>
-                <button id="runBenchmarkBtn" class="btn btn-primary btn-sm" type="button">Chạy đối chứng</button>
+                <button id="runBenchmarkBtn" class="btn btn-primary btn-sm" type="button">Run Benchmark</button>
               </div>
               <div class="bench-controls-flat">
                 <div class="field-group">
-                  <label for="benchVehiclesInput">Lượt xe</label>
+                  <label for="benchVehiclesInput">Vehicles</label>
                   <input id="benchVehiclesInput" type="number" min="60" max="1500" step="60" value="300" class="input-control tabular" />
                 </div>
                 <div class="field-group">
-                  <label for="benchFloorsSelect">Số tầng</label>
+                  <label for="benchFloorsSelect">Floors</label>
                   <select id="benchFloorsSelect" class="input-control">
-                    <option value="1">1 tầng (20 ô)</option>
-                    <option value="2">2 tầng (45 ô)</option>
-                    <option value="3" selected>3 tầng (60 ô)</option>
-                    <option value="4">4 tầng (80 ô)</option>
-                    <option value="5">5 tầng (100 ô)</option>
+                    <option value="1">1 floor (20 bays)</option>
+                    <option value="2">2 floors (45 bays)</option>
+                    <option value="3" selected>3 floors (60 bays)</option>
+                    <option value="4">4 floors (80 bays)</option>
+                    <option value="5">5 floors (100 bays)</option>
                   </select>
                 </div>
                 <div class="field-group">
-                  <label for="benchEvPctInput">Xe điện (%)</label>
+                  <label for="benchEvPctInput">EV Share (%)</label>
                   <input id="benchEvPctInput" type="number" min="5" max="80" step="5" value="28" class="input-control tabular" />
                 </div>
                 <div class="field-group">
-                  <label for="benchHoldInput">Ô giữ cư dân</label>
+                  <label for="benchHoldInput">Resident Hold</label>
                   <input id="benchHoldInput" type="number" min="0" max="10" step="1" value="4" class="input-control tabular" />
                 </div>
-                <div class="check-group" role="group" aria-label="Nhóm khách hàng">
-                  <label class="switch-inline"><input type="checkbox" id="benchResChk" checked /><span>Cư dân</span></label>
-                  <label class="switch-inline"><input type="checkbox" id="benchVipChk" /><span>Khách VIP</span></label>
-                  <label class="switch-inline"><input type="checkbox" id="benchBookChk" /><span>Đặt chỗ</span></label>
+                <div class="check-group" role="group" aria-label="Customer groups">
+                  <label class="switch-inline"><input type="checkbox" id="benchResChk" checked /><span>Resident</span></label>
+                  <label class="switch-inline"><input type="checkbox" id="benchVipChk" /><span>VIP Guests</span></label>
+                  <label class="switch-inline"><input type="checkbox" id="benchBookChk" /><span>Pre-Booking</span></label>
                 </div>
               </div>
-              <div id="benchmarkSummary" class="marginal-result">Nhấn “Chạy đối chứng” để xem so sánh thực tế giữa 3 cách xếp ô.</div>
+              <div id="benchmarkSummary" class="marginal-result">Click Run Benchmark to compare all 3 spot allocation strategies.</div>
               <div class="benchmark-grid">
                 <div id="benchmarkChart" class="chart-host benchmark-chart"></div>
                 <div class="table-wrap">
                   <table class="data-table">
                     <thead>
                       <tr>
-                        <th>Cách xếp ô</th>
-                        <th class="right">Phục vụ</th>
-                        <th class="right">Từ chối</th>
-                        <th class="right">Tỷ lệ</th>
-                        <th class="right">Lấp đầy TB</th>
-                        <th class="right">Doanh thu</th>
+                        <th>Strategy</th>
+                        <th class="right">Served</th>
+                        <th class="right">Rejected</th>
+                        <th class="right">Rate</th>
+                        <th class="right">Avg Occ.</th>
+                        <th class="right">Revenue</th>
                       </tr>
                     </thead>
                     <tbody id="benchmarkTableBody"></tbody>
@@ -541,8 +567,8 @@
             <div class="sheet panel-pad">
               <div class="panel-head">
                 <div>
-                  <h2>Biểu đồ phụ tải trạm sạc (kW)</h2>
-                  <span class="subtitle">So sánh nhu cầu sạc thực tế, công suất thực cấp và giới hạn trạm điện theo thời gian</span>
+                  <h2>EV Substation Load Chart (kW)</h2>
+                  <span class="subtitle">Compare charging demand, allocated power, and substation limit over time</span>
                 </div>
               </div>
               <div id="evPowerChartAnalytics" class="chart-host ev-power-chart"></div>
@@ -550,24 +576,24 @@
           </div>
         </section>
 
-        <!-- VIEW 4: QUẢN LÝ BÃI XE -->
+        <!-- VIEW 4: OPERATIONS -->
         <section class="view" id="view-operations">
           <div class="sheet panel-pad">
             <div class="ops-toolbar">
-              <div class="subtabs" role="tablist" aria-label="Mục quản lý bãi xe">
-                <button class="subtab active" role="tab" aria-selected="true" data-subtab="subs" type="button">Cư dân &amp; VIP</button>
-                <button class="subtab" role="tab" aria-selected="false" data-subtab="reservations" type="button">Đặt chỗ trước</button>
-                <button class="subtab" role="tab" aria-selected="false" data-subtab="incidents" type="button">Cảnh báo</button>
-                <button class="subtab" role="tab" aria-selected="false" data-subtab="blacklist" type="button">Danh sách chặn</button>
-                <button class="subtab" role="tab" aria-selected="false" data-subtab="history" type="button">Lịch sử gửi xe</button>
-                <button class="subtab" role="tab" aria-selected="false" data-subtab="audit" type="button">Lịch sử thao tác</button>
+              <div class="subtabs" role="tablist" aria-label="Operations sections">
+                <button class="subtab active" role="tab" aria-selected="true" data-subtab="subs" type="button">Resident &amp; VIP</button>
+                <button class="subtab" role="tab" aria-selected="false" data-subtab="reservations" type="button">Reservations</button>
+                <button class="subtab" role="tab" aria-selected="false" data-subtab="incidents" type="button">Alerts</button>
+                <button class="subtab" role="tab" aria-selected="false" data-subtab="blacklist" type="button">Blacklist</button>
+                <button class="subtab" role="tab" aria-selected="false" data-subtab="history" type="button">Session History</button>
+                <button class="subtab" role="tab" aria-selected="false" data-subtab="audit" data-admin-only="true" type="button">Audit Log</button>
               </div>
             </div>
 
             <div class="blacklist-add-bar hidden" id="blacklistAddBar">
-              <input id="blPlateInput" type="text" class="input-control mono" placeholder="Biển số cần chặn (VD: 30A-999.00)" />
-              <input id="blReasonInput" type="text" class="input-control" placeholder="Lý do chặn (VD: Chưa đóng phí tháng trước)" />
-              <button id="blAddBtn" class="btn btn-danger btn-sm" type="button">Thêm vào danh sách chặn</button>
+              <input id="blPlateInput" type="text" class="input-control mono" placeholder="Plate to block (e.g. 30A-999.00)" />
+              <input id="blReasonInput" type="text" class="input-control" placeholder="Reason (e.g. Unpaid monthly fee)" />
+              <button id="blAddBtn" class="btn btn-danger btn-sm" type="button">Add to Blacklist</button>
             </div>
 
             <div class="table-wrap ops-table-wrap">
@@ -588,31 +614,31 @@
   <!-- Gate Control Drawer (2 clean tabs) -->
   <aside class="drawer" id="gateDrawer" role="dialog" aria-modal="true" aria-labelledby="gateDrawerTitle">
     <div class="drawer-head">
-      <h2 id="gateDrawerTitle">Điều khiển cổng</h2>
-      <button class="icon-close" data-close-drawers aria-label="Đóng" type="button">&times;</button>
+      <h2 id="gateDrawerTitle">Gate Control</h2>
+      <button class="icon-close" data-close-drawers aria-label="Close" type="button">&times;</button>
     </div>
     <div class="drawer-tabs-wrap">
-      <div class="subtabs drawer-tabs" role="tablist" aria-label="Mục điều khiển cổng">
-        <button class="subtab active" role="tab" aria-selected="true" data-gate-tab="gate" type="button">Vào / Ra cổng</button>
-        <button class="subtab" role="tab" aria-selected="false" data-gate-tab="settings" type="button">Cài đặt bãi xe</button>
+      <div class="subtabs drawer-tabs" role="tablist" aria-label="Gate control sections">
+        <button class="subtab active" role="tab" aria-selected="true" data-gate-tab="gate" type="button">Entry / Exit</button>
+        <button class="subtab" role="tab" aria-selected="false" data-gate-tab="settings" type="button">Garage Settings</button>
       </div>
     </div>
     <div class="drawer-body">
-      <!-- Tab 1: Vào / Ra cổng -->
+      <!-- Tab 1: Entry / Exit -->
       <div class="drawer-tab-panel active" id="gate-tab-gate" role="tabpanel">
         <div class="drawer-section">
-          <h3>Cho xe vào</h3>
+          <h3>Check-in Vehicle</h3>
           <div class="vision-box">
             <div class="vision-actions">
-              <span class="vision-label">Đọc biển số từ ảnh</span>
+              <span class="vision-label">Scan Plate from Image</span>
               <div class="btn-group">
                 <input type="file" id="plateImageInput" accept="image/*" class="hidden" />
-                <button id="uploadPlateBtn" class="btn btn-outline btn-sm" type="button">Tải ảnh xe</button>
-                <button id="samplePlateBtn" class="btn btn-ghost btn-sm" type="button">Thử ảnh mẫu</button>
+                <button id="uploadPlateBtn" class="btn btn-outline btn-sm" type="button">Upload Image</button>
+                <button id="samplePlateBtn" class="btn btn-ghost btn-sm" type="button">Try Sample</button>
               </div>
             </div>
             <div id="visionResultBox" class="vision-result hidden">
-              <img id="visionCropImg" class="vision-crop" alt="Ảnh biển số đã cắt" />
+              <img id="visionCropImg" class="vision-crop" alt="Cropped license plate" />
               <div class="vision-meta">
                 <strong class="mono" id="visionPlateText">—</strong>
                 <span id="visionNoteText">—</span>
@@ -620,101 +646,101 @@
             </div>
           </div>
           <div class="field-group">
-            <label for="plateInput">Biển số xe</label>
+            <label for="plateInput">License Plate xe</label>
             <div class="input-row">
               <input id="plateInput" type="text" class="input-control mono" placeholder="VD: 30E-888.12" />
-              <button id="randomPlateBtn" class="btn btn-outline btn-sm" type="button">Tạo biển</button>
+              <button id="randomPlateBtn" class="btn btn-outline btn-sm" type="button">Random</button>
             </div>
           </div>
           <div class="field-group">
-            <label for="vehicleTypeSelect">Loại xe</label>
+            <label for="vehicleTypeSelect">Vehicle Type</label>
             <select id="vehicleTypeSelect" class="input-control">
-              <option value="SMALL|false">Xe máy xăng</option>
-              <option value="SMALL|true">Xe máy điện</option>
-              <option value="MEDIUM|false" selected>Ô tô xăng</option>
-              <option value="MEDIUM|true">Ô tô điện</option>
-              <option value="LARGE|false">Xe tải / Cỡ lớn</option>
+              <option value="SMALL|false">Motorcycle (Gas)</option>
+              <option value="SMALL|true">E-Motorcycle</option>
+              <option value="MEDIUM|false" selected>Car (ICE)</option>
+              <option value="MEDIUM|true">Electric Car</option>
+              <option value="LARGE|false">Truck / Large</option>
             </select>
           </div>
           <div class="field-group">
-            <label for="cardBookingInput">Mã thẻ hoặc mã đặt chỗ (nếu có)</label>
+            <label for="cardBookingInput">Card ID or Booking Code (optional)</label>
             <input id="cardBookingInput" type="text" class="input-control" placeholder="VD: RES-A1205-1, VIP-001" />
           </div>
           <label class="switch-inline">
             <input type="checkbox" id="animateGateCheck" checked />
-            <span>Hiện chuyển động xe qua cổng</span>
+            <span>Animate vehicle through gate</span>
           </label>
-          <button id="checkInBtn" class="btn btn-primary btn-sm" type="button">Cho xe vào</button>
+          <button id="checkInBtn" class="btn btn-primary btn-sm" type="button">Check-in Vehicle</button>
         </div>
 
         <div class="drawer-section">
-          <h3>Cho xe ra</h3>
+          <h3>Check-out Vehicle</h3>
           <div class="input-row">
-            <input id="quickOutInput" type="text" class="input-control mono" placeholder="Biển số / mã ô / mã vé" />
+            <input id="quickOutInput" type="text" class="input-control mono" placeholder="Plate / bay ID / ticket ID" />
             <button id="quickOutBtn" class="btn btn-outline btn-sm" type="button">Cho ra</button>
           </div>
         </div>
       </div>
 
-      <!-- Tab 2: Cài đặt bãi xe -->
+      <!-- Tab 2: Garage Settings -->
       <div class="drawer-tab-panel hidden" id="gate-tab-settings" role="tabpanel">
         <div class="drawer-section">
-          <h3>Mô hình bãi xe</h3>
+          <h3>Garage Model</h3>
           <div class="field-group">
-            <label for="activeFloorsSelect">Số tầng đang mở</label>
+            <label for="activeFloorsSelect">Active Floors</label>
             <select id="activeFloorsSelect" class="input-control">
-              <option value="1">1 tầng (20 ô)</option>
-              <option value="2">2 tầng (45 ô)</option>
-              <option value="3" selected>3 tầng (60 ô)</option>
+              <option value="1">1 floor (20 bays)</option>
+              <option value="2">2 floors (45 bays)</option>
+              <option value="3" selected>3 floors (60 bays)</option>
             </select>
           </div>
           <div class="check-group-col">
-            <label class="switch-inline"><input type="checkbox" id="liveResChk" checked /><span>Có nhóm khách cư dân (vé tháng)</span></label>
-            <label class="switch-inline"><input type="checkbox" id="liveVipChk" checked /><span>Có khu vực VIP cố định</span></label>
-            <label class="switch-inline"><input type="checkbox" id="liveBookChk" checked /><span>Có khu vực đặt chỗ trước</span></label>
+            <label class="switch-inline"><input type="checkbox" id="liveResChk" checked /><span>Enable Resident group (monthly pass)</span></label>
+            <label class="switch-inline"><input type="checkbox" id="liveVipChk" checked /><span>Enable dedicated VIP bays</span></label>
+            <label class="switch-inline"><input type="checkbox" id="liveBookChk" checked /><span>Enable pre-booking bays</span></label>
           </div>
         </div>
 
         <div class="drawer-section">
-          <h3>Chính sách bãi xe</h3>
+          <h3>Garage Policies</h3>
           <div class="field-group">
-            <label for="feeStrategySelect">Cách tính phí</label>
+            <label for="feeStrategySelect">Fee Strategy</label>
             <select id="feeStrategySelect" class="input-control">
-              <option value="PROGRESSIVE">Lũy tiến theo giờ</option>
-              <option value="HOURLY">Đồng giá mỗi giờ</option>
-              <option value="FLAT">Đồng giá theo lượt</option>
+              <option value="PROGRESSIVE">Progressive Hourly</option>
+              <option value="HOURLY">Flat Hourly</option>
+              <option value="FLAT">Flat Per Visit</option>
             </select>
           </div>
           <div class="field-group">
-            <label for="allocStrategySelect">Cách xếp ô</label>
+            <label for="allocStrategySelect">Strategy</label>
             <select id="allocStrategySelect" class="input-control">
-              <option value="HYBRID">Kết hợp thông minh</option>
-              <option value="STRICT">Đúng kích cỡ ô</option>
-              <option value="BEST_FIT">Tự động tràn tầng</option>
+              <option value="HYBRID">Hybrid Smart</option>
+              <option value="STRICT">Strict Size Match</option>
+              <option value="BEST_FIT">Best-Fit Overflow</option>
             </select>
           </div>
           <div class="field-group">
-            <label for="topScenarioSelect">Mức độ đông xe khi mô phỏng</label>
+            <label for="topScenarioSelect">Simulation Traffic Level</label>
             <select id="topScenarioSelect" class="input-control">
-              <option value="OFFICE_WEEKDAY">Ngày thường</option>
-              <option value="MALL_WEEKEND">Cuối tuần đông</option>
-              <option value="EVENT_SURGE">Cao điểm sự kiện</option>
+              <option value="OFFICE_WEEKDAY">Weekday Office</option>
+              <option value="MALL_WEEKEND">Weekend Mall</option>
+              <option value="EVENT_SURGE">Event Surge</option>
             </select>
           </div>
           <div class="field-group">
-            <label for="evLoadStrategySelect">Cân bằng tải trạm sạc</label>
+            <label for="evLoadStrategySelect">EV Power Sharing</label>
             <select id="evLoadStrategySelect" class="input-control">
-              <option value="PRIORITY">Ưu tiên pin thấp &amp; VIP</option>
-              <option value="EQUAL">Chia đều công suất</option>
-              <option value="UNLIMITED">Không giới hạn</option>
+              <option value="PRIORITY">Priority (Low SoC &amp; VIP)</option>
+              <option value="EQUAL">Equal Share</option>
+              <option value="UNLIMITED">Unlimited</option>
             </select>
           </div>
           <div class="field-group">
-            <label for="evLimitKwInput">Giới hạn trạm điện (kW)</label>
+            <label for="evLimitKwInput">Power Limit (kW)</label>
             <input id="evLimitKwInput" type="number" min="40" max="5000" step="20" value="120" class="input-control tabular" />
           </div>
-          <button id="dynamicPriceToggleBtn" class="btn btn-outline btn-sm" type="button">Giá linh hoạt theo độ đông: Tắt</button>
-          <button id="ecoToggleBtn" class="btn btn-outline btn-sm" type="button">Tiết kiệm điện tầng 3: Tắt</button>
+          <button id="dynamicPriceToggleBtn" class="btn btn-outline btn-sm" type="button">Dynamic Pricing: Off</button>
+          <button id="ecoToggleBtn" class="btn btn-outline btn-sm" type="button">Floor 3 Eco Mode: Off</button>
         </div>
       </div>
     </div>
@@ -723,8 +749,8 @@
   <!-- Event Log Drawer -->
   <aside class="drawer" id="logDrawer" role="dialog" aria-modal="true" aria-labelledby="logDrawerTitle">
     <div class="drawer-head">
-      <h2 id="logDrawerTitle">Nhật ký sự kiện</h2>
-      <button class="icon-close" data-close-drawers aria-label="Đóng" type="button">&times;</button>
+      <h2 id="logDrawerTitle">Event Log</h2>
+      <button class="icon-close" data-close-drawers aria-label="Close" type="button">&times;</button>
     </div>
     <div class="drawer-body">
       <div class="log-feed log-feed-tall" id="liveLogFeed"></div>
@@ -735,10 +761,10 @@
   <aside class="drawer" id="spotDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
     <div class="drawer-head">
       <div>
-        <h2 id="drawerTitle">Ô --</h2>
+        <h2 id="drawerTitle">Bay --</h2>
         <span class="subtitle" id="drawerSubtitle">--</span>
       </div>
-      <button class="icon-close" data-close-drawers aria-label="Đóng" type="button">&times;</button>
+      <button class="icon-close" data-close-drawers aria-label="Close" type="button">&times;</button>
     </div>
     <div class="drawer-body" id="drawerBody"></div>
   </aside>
@@ -748,13 +774,13 @@
     <div class="modal-card modal-card-wide">
       <div class="panel-head">
         <div>
-          <h2 id="planCompareTitle">So sánh 4 gói thiết bị</h2>
-          <span class="subtitle" id="planCompareMeta">Tính theo quy mô bãi xe hiện tại</span>
+          <h2 id="planCompareTitle">Compare 4 Hardware Plans</h2>
+          <span class="subtitle" id="planCompareMeta">Scaled to current garage size</span>
         </div>
-        <button class="icon-close" id="closePlanCompareBtn" aria-label="Đóng" type="button">&times;</button>
+        <button class="icon-close" id="closePlanCompareBtn" aria-label="Close" type="button">&times;</button>
       </div>
       <div class="table-wrap compare-table-wrap" id="planCompareTableWrap">
-        <div style="color:#64748b;font-size:13px;padding:24px 0;text-align:center;">Đang tải bảng so sánh...</div>
+        <div style="color:#64748b;font-size:13px;padding:24px 0;text-align:center;">Loading comparison table...</div>
       </div>
     </div>
   </div>
@@ -764,10 +790,10 @@
     <div class="modal-card modal-card-md">
       <div class="panel-head">
         <div>
-          <h2 id="evPowerModalTitle">Biểu đồ phụ tải trạm sạc (kW)</h2>
-          <span class="subtitle" id="evPowerModalMeta">Chế độ điều phối hiện tại</span>
+          <h2 id="evPowerModalTitle">EV Substation Load Chart (kW)</h2>
+          <span class="subtitle" id="evPowerModalMeta">Current load balancing mode</span>
         </div>
-        <button class="icon-close" id="closeEvPowerModalBtn" aria-label="Đóng" type="button">&times;</button>
+        <button class="icon-close" id="closeEvPowerModalBtn" aria-label="Close" type="button">&times;</button>
       </div>
       <div id="evPowerModalChart" class="chart-host ev-power-chart"></div>
     </div>
@@ -777,12 +803,12 @@
   <div class="modal-backdrop" id="receiptModal" role="dialog" aria-modal="true" aria-labelledby="receiptModalTitle">
     <div class="modal-card">
       <div class="panel-head">
-        <h2 id="receiptModalTitle">Biên lai gửi xe</h2>
-        <button class="icon-close" id="closeReceiptBtn" aria-label="Đóng" type="button">&times;</button>
+        <h2 id="receiptModalTitle">Parking Receipt</h2>
+        <button class="icon-close" id="closeReceiptBtn" aria-label="Close" type="button">&times;</button>
       </div>
       <pre class="receipt-pre mono" id="receiptPre"></pre>
       <div class="modal-actions">
-        <button class="btn btn-primary btn-sm" id="receiptOkBtn" type="button">Đóng</button>
+        <button class="btn btn-primary btn-sm" id="receiptOkBtn" type="button">Close</button>
       </div>
     </div>
   </div>

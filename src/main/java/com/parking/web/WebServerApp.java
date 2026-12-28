@@ -35,6 +35,7 @@ public class WebServerApp {
         Stats stats = new Stats();
         parkingService.setStats(stats);
         parkingService.addListener(stats);
+        parkingService.recordEvPowerSample(initialTime);
 
         WebSimulationEngine simEngine = new WebSimulationEngine(parkingService, simClock);
         ParkingApiServer apiServer = new ParkingApiServer(parkingService, simClock, simEngine, port);

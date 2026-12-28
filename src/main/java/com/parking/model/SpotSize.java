@@ -5,9 +5,9 @@ package com.parking.model;
  * Thứ tự phân cấp: SMALL (1) &lt; MEDIUM (2) &lt; LARGE (3).
  */
 public enum SpotSize {
-    SMALL(1, "Nhỏ (Xe máy)"),
-    MEDIUM(2, "Vừa (Ô tô)"),
-    LARGE(3, "Lớn (Xe tải/Khách)");
+    SMALL(1, "Small (Moto)"),
+    MEDIUM(2, "Medium (Car)"),
+    LARGE(3, "Large (Truck/Van)");
 
     private final int level;
     private final String displayName;

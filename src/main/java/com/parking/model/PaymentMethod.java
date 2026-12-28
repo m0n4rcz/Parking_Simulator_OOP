@@ -4,11 +4,11 @@ package com.parking.model;
  * Phương thức thanh toán thực tế tại bãi đỗ xe (ảnh hưởng phí cổng thanh toán trong OPEX).
  */
 public enum PaymentMethod {
-    CASH("Tiền mặt", 0.0),
-    QR_TRANSFER("QR / Chuyển khoản", 0.008),
-    EPASS_AUTO("ePass / Không dừng", 0.015),
-    MONTHLY_PASS("Vé tháng (0 ₫)", 0.0),
-    PREPAID_DEPOSIT("Cấn trừ cọc đặt chỗ", 0.008);
+    CASH("Cash", 0.0),
+    QR_TRANSFER("QR / Transfer", 0.008),
+    EPASS_AUTO("ePass Auto", 0.015),
+    MONTHLY_PASS("Monthly Pass (0 ₫)", 0.0),
+    PREPAID_DEPOSIT("Deposit Offset", 0.008);
 
     private final String displayName;
     private final double gatewayFeeRate;

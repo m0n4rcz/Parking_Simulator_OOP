@@ -70,7 +70,7 @@ class WebApiServerTest {
                 HttpRequest.newBuilder(URI.create(baseUrl + "/")).GET().build(),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         assertEquals(200, indexRes.statusCode());
-        assertTrue(indexRes.body().contains("ParkTwin"));
+        assertTrue(indexRes.body().contains("ParkSim"));
         assertTrue(indexRes.body().contains("twinCanvas"));
 
         HttpResponse<String> stateRes = client.send(
@@ -85,9 +85,24 @@ class WebApiServerTest {
     }
 
     @Test
-    @DisplayName("POST /api/spot/hardware lắp DC 60kW + PGS lên F2-01 & phản ánh ngay ở /api/state")
+    @DisplayName("POST /api/spot/hardware chặn OPERATOR (403), cho phép ADMIN lắp DC 60kW + PGS lên F2-01")
     void configureSpotHardwareOverHttp() throws Exception {
         String payload = "{\"spotId\":\"F2-01\",\"evCharger\":true,\"fastDc\":true,\"floorLock\":true,\"pgsCamera\":true}";
+        HttpResponse<String> denied = client.send(
+                HttpRequest.newBuilder(URI.create(baseUrl + "/api/spot/hardware"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        assertEquals(403, denied.statusCode());
+
+        client.send(
+                HttpRequest.newBuilder(URI.create(baseUrl + "/api/policy"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"operatorRole\":\"ADMIN\"}", StandardCharsets.UTF_8))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
         HttpResponse<String> res = client.send(
                 HttpRequest.newBuilder(URI.create(baseUrl + "/api/spot/hardware"))
                         .header("Content-Type", "application/json")
@@ -134,8 +149,15 @@ class WebApiServerTest {
     }
 
     @Test
-    @DisplayName("POST /api/sim/reset-demo & /api/hardware/quick-add-ev + zoneSummary/lastDecision trong /api/state")
+    @DisplayName("POST /api/sim/reset-demo & /api/hardware/quick-add-ev (quyền ADMIN) + zoneSummary/lastDecision")
     void resetDemoAndQuickAddEvEndpoints() throws Exception {
+        client.send(
+                HttpRequest.newBuilder(URI.create(baseUrl + "/api/policy"))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString("{\"operatorRole\":\"ADMIN\"}", StandardCharsets.UTF_8))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
         HttpResponse<String> resetRes = client.send(
                 HttpRequest.newBuilder(URI.create(baseUrl + "/api/sim/reset-demo"))
                         .header("Content-Type", "application/json")
@@ -153,7 +175,7 @@ class WebApiServerTest {
                         .build(),
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         assertEquals(200, addEvRes.statusCode());
-        assertTrue(addEvRes.body().contains("DC 60kW"));
+        assertTrue(addEvRes.body().contains("60kW"));
 
         HttpResponse<String> stateRes = client.send(
                 HttpRequest.newBuilder(URI.create(baseUrl + "/api/state")).GET().build(),

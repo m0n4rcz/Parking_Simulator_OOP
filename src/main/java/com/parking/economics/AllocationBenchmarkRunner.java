@@ -112,7 +112,7 @@ public final class AllocationBenchmarkRunner {
                 new SpotAllocationStrategy.BestFitOverflowAllocationStrategy()
         );
         String[] keys = {"HYBRID", "STRICT", "BEST_FIT"};
-        String[] labels = {"Kết hợp thông minh", "Đúng kích cỡ ô", "Tự động tràn tầng"};
+        String[] labels = {"Smart Hybrid", "Strict Size", "Overflow"};
 
         List<BenchmarkResult> results = new ArrayList<>();
         for (int i = 0; i < strategies.size(); i++) {
@@ -124,17 +124,17 @@ public final class AllocationBenchmarkRunner {
         int extraServed = hybrid.servedCount() - strict.servedCount();
         long extraRev = hybrid.estimatedRevenueVnd() - strict.estimatedRevenueVnd();
 
-        String profileNote = String.format("%d tầng (%d ô)", floors, totalSpots);
+        String profileNote = String.format("%d floors (%d bays)", floors, totalSpots);
         String summary;
         if (extraServed >= 0) {
             summary = String.format(
-                    "Bãi %s · %d lượt xe: Kết hợp thông minh phục vụ nhiều hơn Đúng kích cỡ ô %d lượt (+%.1f%%), chênh lệch doanh thu %s%s.",
+                    "%s · %d vehicles: Smart Hybrid served %d more than Strict Size (+%.1f%%), revenue difference %s%s.",
                     profileNote, totalVehicles, extraServed,
                     hybrid.serviceRatePct() - strict.serviceRatePct(),
                     extraRev >= 0 ? "+" : "", String.format("%,d ₫", extraRev));
         } else {
             summary = String.format(
-                    "Bãi %s · %d lượt xe: tỷ lệ phục vụ cao nhất đạt %.1f%%.",
+                    "%s · %d vehicles: highest service rate was %.1f%%.",
                     profileNote, totalVehicles,
                     results.stream().mapToDouble(BenchmarkResult::serviceRatePct).max().orElse(0.0));
         }

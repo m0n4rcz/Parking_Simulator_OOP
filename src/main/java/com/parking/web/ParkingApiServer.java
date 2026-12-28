@@ -131,6 +131,7 @@ public class ParkingApiServer {
         server.createContext("/api/sim/runs", this::handleGetSimRuns);
         server.createContext("/api/checkin", this::handleCheckIn);
         server.createContext("/api/checkout", this::handleCheckOut);
+        server.createContext("/api/gate/decision", this::handleGateDecision);
         server.createContext("/api/spot/hardware", this::handleSpotHardware);
         server.createContext("/api/spot/action", this::handleSpotAction);
         server.createContext("/api/policy", this::handlePolicy);
@@ -151,7 +152,7 @@ public class ParkingApiServer {
 
     private void handleGetState(HttpExchange ex) throws IOException {
         if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
-            sendJson(ex, 405, Map.of("error", "Chỉ hỗ trợ GET"));
+            sendJson(ex, 405, Map.of("error", "GET only"));
             return;
         }
         try {
@@ -188,23 +189,34 @@ public class ParkingApiServer {
             String action = SimpleJson.strNonBlank(body, "action", "");
             String msg = "OK";
             switch (action.toLowerCase()) {
-                case "start" -> { simEngine.start(); msg = "Đã chạy mô phỏng tự động"; }
-                case "pause" -> { simEngine.pause(); msg = "Đã tạm dừng mô phỏng"; }
+                case "start" -> { simEngine.start(); msg = "Simulation started"; }
+                case "pause" -> { simEngine.pause(); msg = "Simulation paused"; }
                 case "speed" -> {
                     int speed = SimpleJson.intVal(body, "speed", 1);
                     simEngine.setSpeed(speed);
-                    msg = "Đổi tốc độ thành " + simEngine.getSpeed() + "x";
+                    msg = "Speed set to " + simEngine.getSpeed() + "x";
                 }
                 case "scenario" -> {
                     String scName = SimpleJson.strNonBlank(body, "scenario", "OFFICE_WEEKDAY");
                     simEngine.setScenario(WhatIfRoiSimulator.TrafficScenario.valueOf(scName));
-                    msg = "Đổi kịch bản sang " + simEngine.getScenario().getDisplayName();
+                    msg = "Traffic set to " + simEngine.getScenario().getDisplayName();
                 }
                 case "demo" -> {
                     String demoType = SimpleJson.strNonBlank(body, "demoType", "ev");
                     msg = simEngine.triggerDemo(demoType);
                 }
-                default -> throw new IllegalArgumentException("action không hợp lệ: " + action);
+                case "manual_gate" -> {
+                    boolean enabled = SimpleJson.bool(body, "enabled", true);
+                    simEngine.setManualGateMode(enabled);
+                    if (enabled) {
+                        simEngine.setSpeed(1);
+                        simEngine.start();
+                        msg = "Manual gate on (1x). Barrier opens only when approved.";
+                    } else {
+                        msg = "Auto gate mode on.";
+                    }
+                }
+                default -> throw new IllegalArgumentException("Invalid action: " + action);
             }
             sendJson(ex, 200, Map.of("ok", true, "message", msg, "sim", simEngine.getTelemetrySnapshot()));
         } catch (RuntimeException e) {
@@ -212,8 +224,16 @@ public class ParkingApiServer {
         }
     }
 
+    private boolean requireAdmin(HttpExchange ex) throws IOException {
+        if (parkingService.getCurrentOperatorRole() != OperatorRole.ADMIN) {
+            sendJson(ex, 403, Map.of("error", "Admin only."));
+            return false;
+        }
+        return true;
+    }
+
     private void handleRunExperiment(HttpExchange ex) throws IOException {
-        if (!requirePost(ex)) return;
+        if (!requirePost(ex) || !requireAdmin(ex)) return;
         try {
             Map<String, Object> body = readJson(ex);
             String mode = SimpleJson.strNonBlank(body, "mode", "FAST").toUpperCase();
@@ -222,40 +242,54 @@ public class ParkingApiServer {
             WhatIfRoiSimulator.SimulationParameters params = parseSimParams(SimpleJson.mapVal(body, "params"));
 
             if ("VISUAL".equals(mode)) {
+                simEngine.setScenario(params.scenario());
                 parkingService.setEvSubstationLimitKw(params.evSubstationLimitKw());
                 boolean layoutChanged = parkingService.resizeGarageLayout(
                         params.totalSpots(), params.floorCount(),
                         params.entryLanes(), params.exitLanes(),
                         cfg, simClock.getCurrentTime());
                 if (layoutChanged) {
+                    synchronized (guidedCompleteLock) {
+                        this.pendingVisualConfig = null;
+                        this.pendingVisualParams = null;
+                        this.pendingVisualFingerprint = null;
+                    }
+                    simEngine.cancelGuidedRun();
                     simEngine.resetEntitiesForLayoutChange();
                 }
                 HardwareConfiguration applied = parkingService.getHardwareConfig();
-                cfg.setProjectName(applied.getProjectName());
-                String fp = computeConfigFingerprint(cfg, params);
+                String fp = computeConfigFingerprint(applied, params);
                 synchronized (guidedCompleteLock) {
-                    this.pendingVisualConfig = cfg.copy();
+                    this.pendingVisualConfig = applied.copy();
                     this.pendingVisualParams = params;
                     this.pendingVisualFingerprint = fp;
                 }
-                simEngine.startGuidedDayRun(cfg.getConfigName(), 12, this::completePendingVisualRun);
+                simEngine.startGuidedDayRun(applied.getConfigName(), 12, this::completePendingVisualRun);
                 sendJson(ex, 200, Map.of(
                         "ok", true,
                         "mode", "VISUAL",
                         "fingerprint", fp,
                         "garageScale", garageScaleMap(),
-                        "message", String.format("Đang chạy mô phỏng 1 ngày vận hành (%d ô · %d tầng · %d/%d làn)...",
+                        "hardwareConfig", hardwareConfigToMap(applied),
+                        "message", String.format("Simulating 1 day (%d bays · %d floors · %d/%d lanes)...",
                                 params.totalSpots(), params.floorCount(), params.entryLanes(), params.exitLanes())
                 ));
                 return;
             }
 
             if (applyToGarage) {
+                parkingService.setEvSubstationLimitKw(params.evSubstationLimitKw());
                 boolean layoutChanged = parkingService.resizeGarageLayout(
                         params.totalSpots(), params.floorCount(),
                         params.entryLanes(), params.exitLanes(),
                         cfg, simClock.getCurrentTime());
                 if (layoutChanged) {
+                    synchronized (guidedCompleteLock) {
+                        this.pendingVisualConfig = null;
+                        this.pendingVisualParams = null;
+                        this.pendingVisualFingerprint = null;
+                    }
+                    simEngine.cancelGuidedRun();
                     simEngine.resetEntitiesForLayoutChange();
                 }
             }
@@ -265,7 +299,7 @@ public class ParkingApiServer {
                     "mode", "FAST",
                     "run", run,
                     "history", simulationRunsSummary(),
-                    "message", "Đã hoàn tất lần mô phỏng #" + run.get("runId") + " — dữ liệu chi phí đã được cập nhật."
+                    "message", "Finished Run #" + run.get("runId") + ". Costs updated."
             ));
         } catch (RuntimeException e) {
             sendJson(ex, 400, Map.of("error", safeMsg(e)));
@@ -297,7 +331,7 @@ public class ParkingApiServer {
 
     private void handleGetSimRuns(HttpExchange ex) throws IOException {
         if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
-            sendJson(ex, 405, Map.of("error", "Chỉ hỗ trợ GET"));
+            sendJson(ex, 405, Map.of("error", "GET only"));
             return;
         }
         sendJson(ex, 200, Map.of("ok", true, "runs", new ArrayList<>(simulationRuns)));
@@ -337,7 +371,7 @@ public class ParkingApiServer {
         int evQty = cfg.getQuantity(HardwareDeviceType.EV_CHARGER_MOTO)
                 + cfg.getQuantity(HardwareDeviceType.EV_CHARGER_AC)
                 + cfg.getQuantity(HardwareDeviceType.EV_CHARGER_DC_FAST);
-        String cfgSummary = String.format("%d ô · %d tầng · %d/%d làn · trạm %d kW · %d camera ô · %d khóa sàn · %d điểm/trụ sạc",
+        String cfgSummary = String.format("%d bays · %d floors · %d/%d lanes · %d kW · %d cameras · %d locks · %d chargers",
                 params.totalSpots(), params.floorCount(), params.entryLanes(), params.exitLanes(),
                 Math.round(params.evSubstationLimitKw()), camQty, lockQty, evQty);
 
@@ -411,7 +445,7 @@ public class ParkingApiServer {
         run.put("runId", runId);
         run.put("time", simClock.format("HH:mm dd/MM"));
         run.put("mode", mode);
-        run.put("modeLabel", "VISUAL".equals(mode) ? "Minh họa sơ đồ + dự toán 12 ngày" : "Dự toán nhanh 12 ngày");
+        run.put("modeLabel", "VISUAL".equals(mode) ? "Live demo + 12-day est." : "Fast 12-day est.");
         run.put("fingerprint", fp);
         run.put("configName", cfg.getConfigName());
         run.put("configSummary", cfgSummary);
@@ -422,15 +456,17 @@ public class ParkingApiServer {
         run.put("financial", financial);
         run.put("comparisons", compRows);
 
-        simulationRuns.add(0, run);
-        while (simulationRuns.size() > 12) {
-            simulationRuns.remove(simulationRuns.size() - 1);
+        synchronized (simulationRuns) {
+            simulationRuns.add(0, run);
+            while (simulationRuns.size() > 12) {
+                simulationRuns.remove(simulationRuns.size() - 1);
+            }
         }
 
         if (runId > 1) {
             simEngine.pushLog("INFO", String.format(
-                    "Hoàn tất lần mô phỏng #%d (%s): %d lượt/ngày, bỏ hàng %d, lãi ròng %,.1f tr/tháng.",
-                    runId, "VISUAL".equals(mode) ? "minh họa + dự toán 12 ngày" : "nhanh 12 ngày",
+                    "Finished Run #%d (%s): %d/day, %d left, %,.1f M/mo profit.",
+                    runId, "VISUAL".equals(mode) ? "live + 12-day" : "fast 12-day",
                     rep.servedPerDay(), rep.balkedAtGatePerDay(), rep.monthlyNetProfitVnd() / 1e6));
         }
         return run;
@@ -486,15 +522,20 @@ public class ParkingApiServer {
     }
 
     private void handleResetDemo(HttpExchange ex) throws IOException {
-        if (!requirePost(ex)) return;
+        if (!requirePost(ex) || !requireAdmin(ex)) return;
         try {
             LocalDateTime now = LocalDateTime.now();
-            parkingService.resetToCleanDemoState(now);
-            simClock.setCurrentTime(now);
+            synchronized (guidedCompleteLock) {
+                this.pendingVisualConfig = null;
+                this.pendingVisualParams = null;
+                this.pendingVisualFingerprint = null;
+            }
             simEngine.clearForDemoReset();
+            simClock.setCurrentTime(now);
+            parkingService.resetToCleanDemoState(now);
             sendJson(ex, 200, Map.of(
                     "ok", true,
-                    "message", "Đã đặt lại dữ liệu bãi xe về trạng thái ban đầu.",
+                    "message", "Garage reset to default.",
                     "state", buildStateSnapshot()
             ));
         } catch (RuntimeException e) {
@@ -503,13 +544,13 @@ public class ParkingApiServer {
     }
 
     private void handleQuickAddEv(HttpExchange ex) throws IOException {
-        if (!requirePost(ex)) return;
+        if (!requirePost(ex) || !requireAdmin(ex)) return;
         try {
             Map<String, Object> body = readJson(ex);
             boolean fastDc = SimpleJson.bool(body, "fastDc", true);
             ParkingSpot spot = parkingService.quickInstallEvChargerOnAvailableBay(fastDc, simClock.getCurrentTime());
-            String label = fastDc ? "sạc nhanh DC 60kW" : "sạc AC 22kW";
-            String msg = "Đã lắp trụ " + label + " tại ô " + spot.getSpotId() + " (tầng " + spot.getFloor() + ").";
+            String label = fastDc ? "60kW fast charger" : "22kW charger";
+            String msg = "Added " + label + " at " + spot.getSpotId() + " (Floor " + spot.getFloor() + ").";
             simEngine.setCustomDecision("ok", msg, "—", spot.getSpotId(), spot.getFloor(), List.of(msg));
             simEngine.pushLog("IN", msg);
             sendJson(ex, 200, Map.of(
@@ -528,7 +569,7 @@ public class ParkingApiServer {
         try {
             Map<String, Object> body = readJson(ex);
             String rawPlate = SimpleJson.strNonBlank(body, "plate", "");
-            if (rawPlate.isEmpty()) throw new IllegalArgumentException("Vui lòng nhập biển số xe.");
+            if (rawPlate.isEmpty()) throw new IllegalArgumentException("Please enter a license plate.");
             SpotSize size = parseSpotSize(SimpleJson.strNonBlank(body, "size", "MEDIUM"));
             boolean ev = SimpleJson.bool(body, "electric", false);
             String code = SimpleJson.strNonBlank(body, "cardOrBooking", "");
@@ -549,8 +590,8 @@ public class ParkingApiServer {
                 boolean spawned = simEngine.spawnManualEntry(vehicle, ct, card, booking, null, isRes, false);
                 sendJson(ex, 200, Map.of(
                         "ok", spawned,
-                        "message", spawned ? "Xe " + vehicle.getLicensePlate() + " đang tiến vào cổng."
-                                : "Xe này đang di chuyển trên bản đồ."
+                        "message", spawned ? "Xe " + vehicle.getLicensePlate() + " heading to entry gate."
+                                : "Vehicle is already moving on the map."
                 ));
                 return;
             }
@@ -569,22 +610,35 @@ public class ParkingApiServer {
         }
     }
 
+    private void handleGateDecision(HttpExchange ex) throws IOException {
+        if (!requirePost(ex)) return;
+        try {
+            Map<String, Object> body = readJson(ex);
+            long entityId = SimpleJson.longVal(body, "entityId", 0L);
+            boolean approve = SimpleJson.bool(body, "approve", true);
+            Map<String, Object> result = simEngine.decidePendingGate(entityId, approve);
+            sendJson(ex, Boolean.TRUE.equals(result.get("ok")) ? 200 : 400, result);
+        } catch (RuntimeException e) {
+            sendJson(ex, 400, Map.of("error", safeMsg(e)));
+        }
+    }
+
     private void handleCheckOut(HttpExchange ex) throws IOException {
         if (!requirePost(ex)) return;
         try {
             Map<String, Object> body = readJson(ex);
             String query = SimpleJson.strNonBlank(body, "query", "");
-            if (query.isEmpty()) throw new IllegalArgumentException("Nhập biển số, mã ô hoặc mã vé cần trả.");
+            if (query.isEmpty()) throw new IllegalArgumentException("Enter plate, bay ID, or ticket ID.");
             ParkingSession session = parkingService.findSessionForQuery(query);
-            if (session == null) throw new IllegalArgumentException("Không tìm thấy xe đang đỗ khớp \"" + query + "\".");
+            if (session == null) throw new IllegalArgumentException("No parked car matching \"" + query + "\".");
 
             boolean animate = SimpleJson.bool(body, "animate", false);
             if (animate) {
                 boolean spawned = simEngine.spawnManualExit(session, false);
                 sendJson(ex, 200, Map.of(
                         "ok", spawned,
-                        "message", spawned ? "Xe " + session.getLicensePlate() + " đang chạy ra Cổng Ra."
-                                : "Xe đang di chuyển trên bản đồ."
+                        "message", spawned ? "Xe " + session.getLicensePlate() + " heading to exit gate."
+                                : "Vehicle is already moving on the map."
                 ));
                 return;
             }
@@ -616,7 +670,7 @@ public class ParkingApiServer {
     }
 
     private void handleSpotHardware(HttpExchange ex) throws IOException {
-        if (!requirePost(ex)) return;
+        if (!requirePost(ex) || !requireAdmin(ex)) return;
         try {
             Map<String, Object> body = readJson(ex);
             String spotId = SimpleJson.strNonBlank(body, "spotId", "");
@@ -626,13 +680,13 @@ public class ParkingApiServer {
             boolean pgs = SimpleJson.bool(body, "pgsCamera", false);
 
             ParkingSpot spot = parkingService.configureSpotHardware(spotId, ev, dc, lock, pgs, simClock.getCurrentTime());
-            simEngine.pushLog("INFO", "Cập nhật thiết bị ô " + spot.getSpotId()
+            simEngine.pushLog("INFO", "Updated bay " + spot.getSpotId()
                     + " (Sạc: " + (spot.hasEvCharger() ? (spot.isEvFastDcCharger() ? "DC 60kW" : "AC 22kW") : "không")
                     + ", Khóa: " + (spot.hasFloorLock() ? "bật" : "tắt")
                     + ", Camera ô: " + (spot.hasPgsCamera() ? "bật" : "tắt") + ").");
             sendJson(ex, 200, Map.of(
                     "ok", true,
-                    "message", "Đã lưu thay đổi thiết bị tại ô " + spot.getSpotId() + ".",
+                    "message", "Saved devices at " + spot.getSpotId() + ".",
                     "spot", spotToMap(spot)
             ));
         } catch (RuntimeException e) {
@@ -653,50 +707,51 @@ public class ParkingApiServer {
                 case "maintenance" -> {
                     boolean enabled = SimpleJson.bool(body, "enabled", true);
                     parkingService.toggleSpotMaintenance(spotId, enabled, now,
-                            SimpleJson.strNonBlank(body, "reason", enabled ? "Tạm khóa bảo trì" : "Hoàn tất bảo trì"));
-                    msg = enabled ? "Đã tạm khóa bảo trì ô " + spotId : "Đã mở lại ô " + spotId;
+                            SimpleJson.strNonBlank(body, "reason", enabled ? "Maintenance on" : "Maintenance done"));
+                    msg = enabled ? "Set maintenance at " + spotId : "Reopened " + spotId;
                 }
                 case "ev_toggle" -> {
                     boolean active = parkingService.swipeEvChargingCard(spotId, now);
-                    msg = active ? "Đã bắt đầu sạc điện tại ô " + spotId : "Đã dừng sạc điện tại ô " + spotId;
+                    msg = active ? "Charging started at " + spotId : "Charging stopped at " + spotId;
                 }
-                case "pay_on_foot" -> {
-                    PaymentMethod pm = parsePaymentMethod(SimpleJson.strNonBlank(body, "paymentMethod", "QR_TRANSFER"));
-                    String voucher = SimpleJson.strNonBlank(body, "voucherCode", null);
-                    long paid = parkingService.payOnFoot(plate.isEmpty() ? spotId : plate, pm, voucher, now);
-                    msg = String.format("Đã thanh toán trước %,d ₫ (ra cổng trong 15 phút).", paid);
-                }
+                case "pay_on_foot" -> throw new IllegalStateException("Pay-on-foot is disabled. Please pay at exit gate.");
                 case "vehicle_lock" -> {
                     boolean locked = SimpleJson.bool(body, "enabled", true);
                     String target = plate.isEmpty() ? spotId : plate;
                     parkingService.toggleVehicleLock(target, locked, now,
-                            SimpleJson.strNonBlank(body, "reason", locked ? "Bật khóa chống trộm" : "Mở khóa chống trộm"));
-                    msg = locked ? "Đã bật khóa chống trộm cho xe " + target : "Đã mở khóa chống trộm cho xe " + target;
+                            SimpleJson.strNonBlank(body, "reason", locked ? "Lock on" : "Lock off"));
+                    msg = locked ? "Locked " + target : "Unlocked " + target;
                 }
                 case "sub_lock" -> {
                     long subId = SimpleJson.longVal(body, "subId", 0L);
                     boolean locked = SimpleJson.bool(body, "enabled", true);
                     parkingService.toggleSubscriptionVehicleLock(subId, locked, now);
-                    msg = locked ? "Đã bật khóa chống trộm cho hợp đồng #" + subId : "Đã mở khóa chống trộm cho hợp đồng #" + subId;
+                    msg = locked ? "Locked pass #" + subId : "Unlocked pass #" + subId;
                 }
                 case "resolve_incident" -> {
                     long incId = SimpleJson.longVal(body, "incidentId", 0L);
-                    parkingService.resolveIncident(incId, SimpleJson.strNonBlank(body, "reason", "Đã xử lý xong"), now);
-                    msg = "Đã đóng cảnh báo #" + incId;
+                    parkingService.resolveIncident(incId, SimpleJson.strNonBlank(body, "reason", "Resolved"), now);
+                    msg = "Closed alert #" + incId;
                 }
                 case "add_blacklist" -> {
-                    parkingService.addToBlacklist(plate, SimpleJson.strNonBlank(body, "reason", "Vi phạm quy định"), now);
-                    msg = "Đã thêm xe " + plate + " vào danh sách chặn.";
+                    if (parkingService.getCurrentOperatorRole() != OperatorRole.ADMIN) {
+                        throw new SecurityException("Only Admin can edit blacklist.");
+                    }
+                    parkingService.addToBlacklist(plate, SimpleJson.strNonBlank(body, "reason", "Rule violation"), now);
+                    msg = "Blocked " + plate + ".";
                 }
                 case "remove_blacklist" -> {
+                    if (parkingService.getCurrentOperatorRole() != OperatorRole.ADMIN) {
+                        throw new SecurityException("Only Admin can edit blacklist.");
+                    }
                     parkingService.removeFromBlacklist(plate, now);
-                    msg = "Đã gỡ xe " + plate + " khỏi danh sách chặn.";
+                    msg = "Unblocked " + plate + ".";
                 }
                 case "flag_violation" -> {
                     parkingService.flagManualViolation(spotId, plate, now);
-                    msg = "Đã ghi nhận xe " + (plate.isEmpty() ? "tại ô " + spotId : plate) + " đỗ sai tại ô " + spotId + " và áp dụng phụ thu.";
+                    msg = "Flagged " + (plate.isEmpty() ? spotId : plate) + " at " + spotId + " with fine.";
                 }
-                default -> throw new IllegalArgumentException("action không hợp lệ: " + action);
+                default -> throw new IllegalArgumentException("Invalid action: " + action);
             }
             simEngine.pushLog("INFO", msg);
             sendJson(ex, 200, Map.of("ok", true, "message", msg));
@@ -757,14 +812,14 @@ public class ParkingApiServer {
                 boolean enBook = SimpleJson.bool(body, "enablePreBooking", parkingService.isEnablePreBookingGroup());
                 parkingService.configureGarageProfile(fl, enRes, enVip, enBook, simClock.getCurrentTime());
             }
-            sendJson(ex, 200, Map.of("ok", true, "message", "Đã cập nhật chính sách vận hành."));
+            sendJson(ex, 200, Map.of("ok", true, "message", "Settings saved."));
         } catch (RuntimeException e) {
             sendJson(ex, 400, Map.of("error", safeMsg(e)));
         }
     }
 
     private void handleHardwareApply(HttpExchange ex) throws IOException {
-        if (!requirePost(ex)) return;
+        if (!requirePost(ex) || !requireAdmin(ex)) return;
         try {
             Map<String, Object> body = readJson(ex);
             HardwareConfiguration cfg = parseHardwareConfig(body, parkingService.getHardwareConfig());
@@ -782,18 +837,24 @@ public class ParkingApiServer {
                         p.totalSpots(), p.floorCount(), p.entryLanes(), p.exitLanes(),
                         cfg, simClock.getCurrentTime());
                 if (layoutChanged) {
+                    synchronized (guidedCompleteLock) {
+                        this.pendingVisualConfig = null;
+                        this.pendingVisualParams = null;
+                        this.pendingVisualFingerprint = null;
+                    }
+                    simEngine.cancelGuidedRun();
                     simEngine.resetEntitiesForLayoutChange();
                 }
-                msg = String.format("Đã áp dụng cấu hình lên sơ đồ (%d ô · %d tầng · %d làn vào / %d làn ra).",
+                msg = String.format("Applied to map (%d bays · %d floors · %d/%d lanes).",
                         parkingService.getAllSpots().size(),
                         parkingService.getConfiguredFloorCount(),
                         parkingService.getEntryLaneCount(),
                         parkingService.getExitLaneCount());
             } else {
                 parkingService.applyHardwareConfigurationToGarage(cfg, syncSpots, simClock.getCurrentTime());
-                msg = "Đã áp dụng cấu hình thiết bị lên sơ đồ bãi xe.";
+                msg = "Applied devices to map.";
             }
-            simEngine.pushLog("INFO", "Áp dụng gói thiết bị \"" + cfg.getConfigName() + "\" (chi phí đầu tư "
+            simEngine.pushLog("INFO", "Applied plan \"" + cfg.getConfigName() + "\" (chi phí đầu tư "
                     + String.format("%,d ₫", parkingService.getHardwareConfig().computeTotalCapex()) + ").");
             sendJson(ex, 200, Map.of(
                     "ok", true,
@@ -808,7 +869,7 @@ public class ParkingApiServer {
     }
 
     private void handleHardwarePreset(HttpExchange ex) throws IOException {
-        if (!requirePost(ex)) return;
+        if (!requirePost(ex) || !requireAdmin(ex)) return;
         try {
             Map<String, Object> body = readJson(ex);
             SensingTier tier = SensingTier.valueOf(SimpleJson.strNonBlank(body, "tier", "HYBRID_SMART"));
@@ -829,6 +890,12 @@ public class ParkingApiServer {
                 boolean layoutChanged = parkingService.resizeGarageLayout(
                         spots, floors, entryLanes, exitLanes, cfg, simClock.getCurrentTime());
                 if (layoutChanged) {
+                    synchronized (guidedCompleteLock) {
+                        this.pendingVisualConfig = null;
+                        this.pendingVisualParams = null;
+                        this.pendingVisualFingerprint = null;
+                    }
+                    simEngine.cancelGuidedRun();
                     simEngine.resetEntitiesForLayoutChange();
                 }
                 HardwareConfiguration applied = parkingService.getHardwareConfig();
@@ -838,7 +905,7 @@ public class ParkingApiServer {
                         + applied.getQuantity(HardwareDeviceType.EV_CHARGER_AC)
                         + applied.getQuantity(HardwareDeviceType.EV_CHARGER_DC_FAST);
                 String planLabel = tier.getDisplayName();
-                msg = String.format("Đã áp dụng mức %s (%d camera ô · %d khóa sàn · %d điểm/trụ sạc).",
+                msg = String.format("Applied %s (%d cameras · %d locks · %d chargers).",
                         planLabel, camQty, lockQty, evQty);
                 simEngine.pushLog("INFO", msg);
                 cfg = applied;
@@ -954,12 +1021,16 @@ public class ParkingApiServer {
         try {
             Map<String, Object> body = readJson(ex);
             String rawB64 = SimpleJson.strNonBlank(body, "imageBase64", "");
-            if (rawB64.isEmpty()) throw new IllegalArgumentException("Chưa có dữ liệu ảnh để nhận diện.");
+            if (rawB64.isEmpty()) throw new IllegalArgumentException("No image data provided.");
             int comma = rawB64.indexOf(',');
             String pureB64 = comma >= 0 ? rawB64.substring(comma + 1) : rawB64;
             byte[] imgBytes = Base64.getDecoder().decode(pureB64.replaceAll("\\s+", ""));
             BufferedImage img = ImageIO.read(new ByteArrayInputStream(imgBytes));
-            if (img == null) throw new IllegalArgumentException("Định dạng ảnh không được hỗ trợ.");
+            if (img == null) throw new IllegalArgumentException("Unsupported image format.");
+            if (img.getWidth() > 8000 || img.getHeight() > 8000
+                    || (long) img.getWidth() * img.getHeight() > 25_000_000L) {
+                throw new IllegalArgumentException("Image too large (max 8000px / 25MP).");
+            }
 
             PlateOcrEngine.RecognitionResult res = plateRecognizer.recognize(img);
             Map<String, Object> out = new LinkedHashMap<>();
@@ -973,14 +1044,14 @@ public class ParkingApiServer {
             out.put("elapsedMs", res.elapsedMs());
             out.put("note", res.note());
             sendJson(ex, 200, out);
-        } catch (RuntimeException e) {
+        } catch (IOException | RuntimeException e) {
             sendJson(ex, 400, Map.of("error", safeMsg(e)));
         }
     }
 
     private void handleVisionSample(HttpExchange ex) throws IOException {
         if (!"GET".equalsIgnoreCase(ex.getRequestMethod())) {
-            sendJson(ex, 405, Map.of("error", "Chỉ hỗ trợ GET"));
+            sendJson(ex, 405, Map.of("error", "GET only"));
             return;
         }
         Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
@@ -1146,6 +1217,9 @@ public class ParkingApiServer {
                 st, parkingService.getAllSubscriptions(), hw,
                 parkingService.getSimulatedHoursElapsed(),
                 parkingService.getActiveFloorsCount(),
+                parkingService.getConfiguredFloorCount(),
+                parkingService.getEntryLaneCount(),
+                parkingService.getExitLaneCount(),
                 parkingService.isFloor3EcoMode(),
                 now
         );
@@ -1583,7 +1657,7 @@ public class ParkingApiServer {
         }
         HardwareConfiguration cfg = new HardwareConfiguration(
                 SimpleJson.strNonBlank(map, "projectName", fallback.getProjectName()),
-                SimpleJson.strNonBlank(map, "configName", preset != null ? preset.getDisplayName() : "Tự thiết kế (Custom)"),
+                SimpleJson.strNonBlank(map, "configName", preset != null ? preset.getDisplayName() : "Custom"),
                 preset
         );
         Map<String, Object> qtys = SimpleJson.mapVal(map, "quantities");
@@ -1688,15 +1762,28 @@ public class ParkingApiServer {
             return false;
         }
         if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
-            sendJson(ex, 405, Map.of("error", "Chỉ hỗ trợ POST"));
+            sendJson(ex, 405, Map.of("error", "POST only"));
             return false;
         }
         return true;
     }
 
+    private static final int MAX_REQUEST_BODY_BYTES = 12 * 1024 * 1024;
+
     private Map<String, Object> readJson(HttpExchange ex) throws IOException {
         try (InputStream is = ex.getRequestBody()) {
-            String raw = new String(is.readAllBytes(), StandardCharsets.UTF_8);
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = is.read(chunk)) != -1) {
+                total += read;
+                if (total > MAX_REQUEST_BODY_BYTES) {
+                    throw new IllegalArgumentException("Request too large (max 12 MB).");
+                }
+                buf.write(chunk, 0, read);
+            }
+            String raw = buf.toString(StandardCharsets.UTF_8);
             return SimpleJson.parseObject(raw);
         }
     }

@@ -1,7 +1,7 @@
 # Smart Parking Operations & Digital Twin System
 
 Đồ án môn học **Object-Oriented Programming (IT3100E - SoICT - HUST)**.  
-Hệ thống **Quản lý Vận hành & Mô phỏng Digital Twin Bãi đỗ xe Thông minh 3 tầng phức hợp (60 ô)** xây dựng bằng **Java 17**, **Java Swing (Java2D 30 FPS)** và **SQLite (7 bảng)**.
+Hệ thống **Quản lý Vận hành & Mô phỏng Bãi đỗ xe Đa tầng** xây dựng bằng **Java 17**, **Web Console (HTTP Server + HTML5 Canvas 2D tại `http://localhost:8080`)** và **SQLite (8 bảng)**.
 
 ## 1. Kiến trúc 4 Nhóm khách hàng & Cấu trúc 3 Tầng Phức hợp (60 ô)
 
@@ -27,7 +27,7 @@ Hệ thống **Quản lý Vận hành & Mô phỏng Digital Twin Bãi đỗ xe T
   - **Strategy Pattern #1 (`FeeStrategy`):** `ProgressiveTieredFee`, `HourlyFee`, `FlatFee`
   - **Strategy Pattern #2 (`SpotAllocationStrategy`):** `SmartHybridAllocationStrategy` (Multi-Slot 3 xe máy/ô + Quota + EV), `StrictSizeAllocationStrategy`, `BestFitOverflowAllocationStrategy`
   - **Decorator Pattern (`BillingCalculator`):** `MonthlyPassDecorator` → `EvChargingDecorator` → `VoucherDiscountDecorator` → `PenaltyDecorator` → `DepositDeductionDecorator`
-  - **Observer Pattern (`ParkingListener`):** `Stats`, `MainFrame`
+  - **Observer Pattern (`ParkingListener`):** `Stats`, `WebSimulationEngine`
   - **Repository Pattern (`SessionRepository`):** `SqliteSessionRepository` + `DatabaseManager`
   - **Factory & Builder Patterns:** `VehicleFactory`, `Receipt.Builder`
 

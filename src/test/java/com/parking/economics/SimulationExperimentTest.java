@@ -346,4 +346,71 @@ class SimulationExperimentTest {
             DatabaseManager.resetDatabaseUrl();
         }
     }
+
+    @Test
+    @DisplayName("Batch 1: findLatestPersistedTimestamp không nhảy tới reservations.expires_at tương lai")
+    void latestPersistedTimestampIgnoresFutureReservationExpiry(@TempDir Path tempDir) {
+        try {
+            DatabaseManager.setDatabaseUrl("jdbc:sqlite:" + tempDir.resolve("ts_test.db"));
+            SqliteSessionRepository repo = new SqliteSessionRepository();
+            repo.initDatabase();
+            repo.seedDefaultSpotsIfEmpty();
+            ParkingService service = new ParkingService(repo, new ProgressiveTieredFee());
+
+            LocalDateTime t0 = LocalDateTime.of(2026, 12, 26, 10, 0);
+            service.createReservation("30A-999.11", "CAR", false, t0, 35);
+            LocalDateTime latest = repo.findLatestPersistedTimestamp().orElseThrow();
+            assertFalse(latest.isAfter(t0), "Mốc đồng hồ khôi phục không được vượt qua thời điểm tạo đặt chỗ");
+        } finally {
+            DatabaseManager.resetDatabaseUrl();
+        }
+    }
+
+    @Test
+    @DisplayName("Batch 1: entrySurgeMultiplier lưu SQLite qua restart & dời xe EV sang ô thường giữ tiền điện, xóa phạt chiếm trụ")
+    void surgeMultiplierPersistsAndRelocateOffEvPreservesKwhWithoutIdleFine(@TempDir Path tempDir) {
+        try {
+            DatabaseManager.setDatabaseUrl("jdbc:sqlite:" + tempDir.resolve("batch1_core.db"));
+            SqliteSessionRepository repo = new SqliteSessionRepository();
+            repo.initDatabase();
+            repo.seedDefaultSpotsIfEmpty();
+            ParkingService service = new ParkingService(repo, new ProgressiveTieredFee());
+
+            LocalDateTime t0 = LocalDateTime.of(2026, 12, 26, 9, 0);
+            var evIn = service.checkInDetailed(ParkingService.CheckInRequest.simple(new ElectricCar("30E-222.33"), t0));
+            assertTrue(evIn.success());
+            evIn.session().setEntrySurgeMultiplier(1.5);
+            evIn.session().setEvKwhDelivered(12.0);
+            evIn.session().setEvCurrentBatteryPct(100.0);
+            evIn.session().setEvFullSince(t0.plusMinutes(30));
+            repo.updateActiveSession(evIn.session());
+
+            // Kiểm tra surge multiplier lưu được khi tạo phiên mới + reload
+            var carIn = service.checkInDetailed(ParkingService.CheckInRequest.simple(
+                    VehicleFactory.createVehicle(SpotSize.MEDIUM, "30A-333.44", false), t0));
+            assertTrue(carIn.success());
+            assertEquals(1.0, carIn.session().getEntrySurgeMultiplier(), 0.001);
+
+            // Dời xe điện từ ô sạc sang ô thường F2-02 sau khi đầy pin -> không mất tiền điện và không phạt Idle Fee
+            service.relocateVehicle(evIn.assignedSpot().getSpotId(), "30E-222.33", "F2-02", t0.plusMinutes(35), "Nhường trụ sạc");
+            var evOut = service.checkOutDetailed(ParkingService.CheckOutRequest.simple("30E-222.33", t0.plusHours(2)));
+            assertTrue(evOut.success());
+            assertTrue(evOut.session().getEvFee() > 0L, "Tiền điện đã sạc không được bị xóa sau khi dời sang ô thường");
+            assertEquals(0L, evOut.session().getIdleFee(), "Không được phạt quá giờ sạc sau khi đã dời xe sang ô thường");
+        } finally {
+            DatabaseManager.resetDatabaseUrl();
+        }
+    }
+
+    @Test
+    @DisplayName("Batch 1: SimpleJson chặn NaN/Infinity và chống StackOverflowError khi JSON lồng sâu")
+    void simpleJsonGuardsNonFiniteNumbersAndDeepNesting() {
+        var map = com.parking.web.SimpleJson.parseObject("{\"kw\":\"NaN\",\"inf\":\"Infinity\",\"ok\":500}");
+        assertEquals(120.0, com.parking.web.SimpleJson.doubleVal(map, "kw", 120.0), 0.001);
+        assertEquals(120.0, com.parking.web.SimpleJson.doubleVal(map, "inf", 120.0), 0.001);
+        assertEquals(500.0, com.parking.web.SimpleJson.doubleVal(map, "ok", 120.0), 0.001);
+
+        String deep = "{\"a\":".repeat(100) + "1" + "}".repeat(100);
+        assertThrows(IllegalArgumentException.class, () -> com.parking.web.SimpleJson.parseObject(deep));
+    }
 }

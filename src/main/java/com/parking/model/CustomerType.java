@@ -4,10 +4,10 @@ package com.parking.model;
  * Phân nhóm 4 đối tượng khách hàng thực tế trong bãi đỗ xe phức hợp.
  */
 public enum CustomerType {
-    TRANSIENT("Khách vãng lai"),
-    RESIDENT("Cư dân / Vé tháng"),
-    VIP("Khách VIP cố định"),
-    PRE_BOOKING("Đặt chỗ trước");
+    TRANSIENT("Guest"),
+    RESIDENT("Resident"),
+    VIP("VIP"),
+    PRE_BOOKING("Pre-Booked");
 
     private final String displayName;
 

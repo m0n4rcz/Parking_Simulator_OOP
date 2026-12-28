@@ -195,6 +195,16 @@ public class ParkingService {
                     this.exitLaneCount = Math.max(1, Math.min(8, Integer.parseInt(savedProps.get("exitLaneCount"))));
                 } catch (NumberFormatException ignored) {}
             }
+            for (Map.Entry<String, String> entry : savedProps.entrySet()) {
+                if (entry.getKey().startsWith("baseZone.") && entry.getValue() != null) {
+                    String sid = entry.getKey().substring("baseZone.".length());
+                    if (spotsById.containsKey(sid)) {
+                        try {
+                            baseZoneBySpotId.put(sid, SpotZoneType.valueOf(entry.getValue()));
+                        } catch (IllegalArgumentException ignored) {}
+                    }
+                }
+            }
         } else {
             this.hardwareConfig = HardwareConfiguration.fromPreset(this.sensingTier);
         }
@@ -206,6 +216,12 @@ public class ParkingService {
         props.put("evSubstationLimitKw", String.valueOf(Math.round(this.evSubstationLimitKw)));
         props.put("entryLaneCount", String.valueOf(this.entryLaneCount));
         props.put("exitLaneCount", String.valueOf(this.exitLaneCount));
+        for (Map.Entry<String, SpotZoneType> bz : baseZoneBySpotId.entrySet()) {
+            SpotZoneType z = bz.getValue();
+            if (z == SpotZoneType.VIP_DEDICATED || z == SpotZoneType.RESERVED_BAY || z == SpotZoneType.RESIDENT_ONLY) {
+                props.put("baseZone." + bz.getKey(), z.name());
+            }
+        }
         repo.saveHardwareConfigProperties(props);
     }
 
@@ -523,6 +539,9 @@ public class ParkingService {
             notifyListeners(l -> l.onSpotStateChanged(spot));
         }
 
+        syncSpotLevelCountsIntoConfig();
+        persistHardwareConfig();
+
         LocalDateTime ts = now != null ? now : LocalDateTime.now();
         recordAudit(ts, currentOperatorRole, "CONFIGURE_GARAGE_PROFILE", "TOÀN BÃI",
                 String.format("Cập nhật mô hình bãi: %d tầng · Cư dân=%s · VIP=%s · Đặt trước=%s.",
@@ -635,11 +654,20 @@ public class ParkingService {
             this.activeFloorCount = floors;
             this.floor3EcoMode = false;
 
-            // Gắn lại biển số VIP nếu ô cố định vẫn tồn tại
+            // Gắn lại biển số VIP vào các ô VIP_DEDICATED mới (kể cả khi đổi số tầng hoặc định dạng mã ô)
+            List<ParkingSpot> newVipSpots = generated.stream()
+                    .filter(s -> s.getZoneType() == SpotZoneType.VIP_DEDICATED)
+                    .toList();
+            int nextVipSpotIdx = 0;
             for (Subscription sub : subscriptionsById.values()) {
-                if (sub.getAssignedSpotId() != null) {
-                    ParkingSpot s = spotsById.get(sub.getAssignedSpotId());
-                    if (s != null) s.setDedicatedPlate(sub.getLicensePlate());
+                if (sub.getCustomerType() == CustomerType.VIP) {
+                    ParkingSpot existingTarget = sub.getAssignedSpotId() != null ? spotsById.get(sub.getAssignedSpotId()) : null;
+                    if (existingTarget != null && existingTarget.getZoneType() == SpotZoneType.VIP_DEDICATED) {
+                        existingTarget.setDedicatedPlate(sub.getLicensePlate());
+                    } else if (nextVipSpotIdx < newVipSpots.size()) {
+                        ParkingSpot reassigned = newVipSpots.get(nextVipSpotIdx++);
+                        reassigned.setDedicatedPlate(sub.getLicensePlate());
+                    }
                 }
             }
         }
@@ -735,21 +763,23 @@ public class ParkingService {
                         }
                     }
                 } else {
-                    // Quy mô động: xe cỡ lớn (LARGE) đặt ở tầng 1 để tránh leo dốc lên tầng trên
-                    int smallStd = Math.max(1, (int) Math.round(count * 0.35));
-                    int smallEv = Math.max(1, (int) Math.round(count * 0.10));
-                    int largeStd = Math.max(2, (int) Math.round(count * 0.25));
-                    int medRes = enablePreBookingGroup ? Math.max(1, (int) Math.round(count * 0.12)) : 0;
+                    // Quy mô động ưu tiên thực tế Việt Nam: xe máy chiếm phần lớn tầng 1 (chỉ dành số ít ô LARGE cho xe lớn)
+                    int largeStd = count <= 4 ? 1 : Math.min(3, Math.max(2, (int) Math.round(totalSpots * 0.05)));
+                    int remaining = Math.max(0, count - largeStd);
+                    int smallStd = Math.max(1, (int) Math.round(remaining * 0.65));
+                    int smallEv = remaining > smallStd ? Math.max(1, (int) Math.round(remaining * 0.20)) : 0;
+                    int medRes = (enablePreBookingGroup && remaining > smallStd + smallEv)
+                            ? Math.max(1, remaining - smallStd - smallEv) : 0;
                     for (int i = 1; i <= count; i++) {
                         String id = String.format(idFmt, floor, i);
-                        if (i <= smallStd) {
+                        if (i > count - largeStd) {
+                            list.add(new ParkingSpot(id, floor, SpotSize.LARGE, SpotZoneType.STANDARD, false, false, null));
+                        } else if (i <= smallStd) {
                             list.add(new ParkingSpot(id, floor, SpotSize.SMALL, SpotZoneType.STANDARD, false, false, null));
                         } else if (i <= smallStd + smallEv) {
                             list.add(new ParkingSpot(id, floor, SpotSize.SMALL, SpotZoneType.EV_CHARGING, false, true, null));
                         } else if (i <= smallStd + smallEv + medRes) {
                             list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, SpotZoneType.RESERVED_BAY, true, false, null));
-                        } else if (i > count - largeStd) {
-                            list.add(new ParkingSpot(id, floor, SpotSize.LARGE, SpotZoneType.STANDARD, false, false, null));
                         } else {
                             list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, SpotZoneType.STANDARD, false, false, null));
                         }
@@ -779,20 +809,37 @@ public class ParkingService {
                     }
                 }
             } else {
-                // Tầng 2 (và tầng 4..6)
-                int evCount = Math.max(1, (int) Math.round(count * 0.20));
-                int vipCount = (floor == 2 && enableVipGroup) ? Math.max(1, Math.min(5, (int) Math.round(count * 0.15))) : 0;
-                int mainCount = Math.max(0, count - evCount - vipCount);
-                for (int i = 1; i <= count; i++) {
-                    String id = String.format(idFmt, floor, i);
-                    if (i <= mainCount) {
-                        SpotZoneType z = enableResidentGroup ? SpotZoneType.MIXED_QUOTA : SpotZoneType.STANDARD;
-                        list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, z, false, false, null));
-                    } else if (i <= mainCount + vipCount) {
-                        String vp = vipIdx < defaultVipPlates.length ? defaultVipPlates[vipIdx++] : null;
-                        list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, SpotZoneType.VIP_DEDICATED, true, false, vp));
-                    } else {
-                        list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, SpotZoneType.EV_CHARGING, false, true, null));
+                // Tầng 2 (và tầng 4..6): tầng 4+ bổ sung khu xe máy để sát tỉ lệ xe máy Việt Nam
+                boolean extraMotoFloor = (floors >= 4 && floor == 4);
+                if (extraMotoFloor) {
+                    int smallStd = Math.max(1, (int) Math.round(count * 0.65));
+                    int smallEv = Math.max(1, (int) Math.round(count * 0.15));
+                    for (int i = 1; i <= count; i++) {
+                        String id = String.format(idFmt, floor, i);
+                        if (i <= smallStd) {
+                            list.add(new ParkingSpot(id, floor, SpotSize.SMALL, SpotZoneType.STANDARD, false, false, null));
+                        } else if (i <= smallStd + smallEv) {
+                            list.add(new ParkingSpot(id, floor, SpotSize.SMALL, SpotZoneType.EV_CHARGING, false, true, null));
+                        } else {
+                            SpotZoneType z = enableResidentGroup ? SpotZoneType.MIXED_QUOTA : SpotZoneType.STANDARD;
+                            list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, z, false, false, null));
+                        }
+                    }
+                } else {
+                    int evCount = Math.max(1, (int) Math.round(count * 0.20));
+                    int vipCount = (floor == 2 && enableVipGroup) ? Math.max(1, Math.min(5, (int) Math.round(count * 0.15))) : 0;
+                    int mainCount = Math.max(0, count - evCount - vipCount);
+                    for (int i = 1; i <= count; i++) {
+                        String id = String.format(idFmt, floor, i);
+                        if (i <= mainCount) {
+                            SpotZoneType z = enableResidentGroup ? SpotZoneType.MIXED_QUOTA : SpotZoneType.STANDARD;
+                            list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, z, false, false, null));
+                        } else if (i <= mainCount + vipCount) {
+                            String vp = vipIdx < defaultVipPlates.length ? defaultVipPlates[vipIdx++] : null;
+                            list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, SpotZoneType.VIP_DEDICATED, true, false, vp));
+                        } else {
+                            list.add(new ParkingSpot(id, floor, SpotSize.MEDIUM, SpotZoneType.EV_CHARGING, false, true, null));
+                        }
                     }
                 }
             }
@@ -1100,7 +1147,9 @@ public class ParkingService {
             deltaMinutes = Duration.between(lastTickTime, currentTime).toSeconds() / 60.0;
             simulatedHoursElapsed += (deltaMinutes / 60.0);
         }
-        lastTickTime = currentTime;
+        if (lastTickTime == null || !currentTime.isBefore(lastTickTime)) {
+            lastTickTime = currentTime;
+        }
 
         // 1. Tự động kiểm tra đặt chỗ trước quá hạn (No-show Auto-Expire)
         for (Reservation r : reservationsById.values()) {
@@ -1388,9 +1437,16 @@ public class ParkingService {
         session.setViolationType(violationType);
         session.setEntrySurgeMultiplier(getCurrentSurgeMultiplier());
 
+        // Kế thừa khóa chống trộm từ hợp đồng ngay cả khi xe vào cổng bằng vé tạm/không mang thẻ
+        Subscription subForLock = (matchedSub != null)
+                ? matchedSub
+                : findSubscriptionByPlate(vehicle.getLicensePlate()).orElse(null);
+        if (subForLock != null && subForLock.isVehicleLocked()) {
+            session.setVehicleLocked(true);
+        }
+
         if (customerType == CustomerType.RESIDENT && matchedSub != null) {
             session.setTicketCode("RES-" + matchedSub.getApartmentCode() + "-" + sessionId);
-            session.setVehicleLocked(matchedSub.isVehicleLocked());
             session.setPaymentMethod(PaymentMethod.MONTHLY_PASS);
             if (actualSpot.getZoneType() == SpotZoneType.MIXED_QUOTA
                     || actualSpot.getZoneType() == SpotZoneType.RESIDENT_ONLY) {
@@ -1398,7 +1454,6 @@ public class ParkingService {
             }
         } else if (customerType == CustomerType.VIP && matchedSub != null) {
             session.setTicketCode("VIP-" + matchedSub.getApartmentCode() + "-" + sessionId);
-            session.setVehicleLocked(matchedSub.isVehicleLocked());
             session.setPaymentMethod(PaymentMethod.MONTHLY_PASS);
         } else if (customerType == CustomerType.PRE_BOOKING && matchedReservation != null) {
             session.setTicketCode(matchedReservation.getBookingCode());
@@ -1567,6 +1622,12 @@ public class ParkingService {
             return;
         }
         if (!rogue.detectedByCamera()) {
+            // Dù không có camera ô, nếu xe đỗ sai chiếm ô đang đặt chỗ -> hủy đơn cũ để tránh trùng đơn trên cùng ô
+            if ("RESERVED_VIOLATION".equals(rogue.violationType()) && rogue.victimReservation() != null) {
+                Reservation victim = rogue.victimReservation();
+                victim.setStatus(Reservation.Status.CANCELLED);
+                repo.updateReservation(victim);
+            }
             return;
         }
         ParkingSpot spot = rogue.actualSpot();
@@ -1590,7 +1651,9 @@ public class ParkingService {
                     reallocNote = "Đã tự đổi chỗ đặt trước " + victim.getBookingCode() + " sang ô " + newHome.getSpotId();
                 } else {
                     spot.clearReservation();
-                    reallocNote = "Cần nhân viên điều phối lại đơn " + victim.getBookingCode();
+                    victim.setStatus(Reservation.Status.CANCELLED);
+                    repo.updateReservation(victim);
+                    reallocNote = "Không còn ô dự phòng — đã hủy đơn " + victim.getBookingCode() + " để tránh trùng đặt chỗ";
                 }
                 reportIncident(now, "RESERVED_VIOLATION", Incident.Severity.CRITICAL,
                         spot.getSpotId(), vehicle.getLicensePlate(),
@@ -1702,9 +1765,18 @@ public class ParkingService {
             if (spot.isOccupied() && spot.canAcceptAdditionalMotorcycle() && vehicle.requiredSize() == SpotSize.SMALL) {
                 return true;
             }
-            return countAvailableMixedFloor2() > residentQuotaHold;
+            return countAvailableMixedFloor2() > effectiveResidentQuotaHold();
         }
         return true;
+    }
+
+    private int effectiveResidentQuotaHold() {
+        int totalMixed = 0;
+        for (ParkingSpot s : spotsById.values()) {
+            if (s.getZoneType() == SpotZoneType.MIXED_QUOTA) totalMixed++;
+        }
+        if (totalMixed <= 1) return 0;
+        return Math.min(residentQuotaHold, totalMixed - 1);
     }
 
     private ParkingSpot selectSpot(Vehicle vehicle,
@@ -1725,7 +1797,7 @@ public class ParkingService {
         }
         int mixedFree = countAvailableMixedFloor2();
         SpotAllocationStrategy.AllocationContext ctx = new SpotAllocationStrategy.AllocationContext(
-                vipDedicatedSpotId, reservedSpotId, residentQuotaHold, mixedFree);
+                vipDedicatedSpotId, reservedSpotId, effectiveResidentQuotaHold(), mixedFree);
         return allocationStrategy.allocate(vehicle, customerType, new ArrayList<>(spotsById.values()), ctx).orElse(null);
     }
 
@@ -1733,7 +1805,7 @@ public class ParkingService {
         if (vehicle == null) throw new IllegalArgumentException("vehicle không được null!");
         int mixedFree = countAvailableMixedFloor2();
         SpotAllocationStrategy.AllocationContext ctx = new SpotAllocationStrategy.AllocationContext(
-                null, null, residentQuotaHold, mixedFree);
+                null, null, effectiveResidentQuotaHold(), mixedFree);
         return allocationStrategy.allocate(vehicle, CustomerType.TRANSIENT, new ArrayList<>(spotsById.values()), ctx);
     }
 
@@ -1936,8 +2008,9 @@ public class ParkingService {
         overstayAlertedSessions.remove(session.getSessionId());
         evIdleAlertedSessions.remove(session.getSessionId());
 
-        // Nếu Tầng 3 đang bật ECO và ô vừa trống -> chuyển ô về ECO_SHUTDOWN
-        if (floor3EcoMode && spot.getFloor() == 3 && !spot.isOccupied()) {
+        // Nếu tầng trên cùng đang bật ECO (hoặc tầng đã đóng) và ô vừa trống -> chuyển ô về ECO_SHUTDOWN
+        int ecoFloor = Math.max(2, activeFloorCount);
+        if (!spot.isOccupied() && ((floor3EcoMode && spot.getFloor() == ecoFloor) || spot.getFloor() > activeFloorCount)) {
             spot.setEcoShutdown(true);
         }
         repo.updateSpotState(spot);
@@ -1983,7 +2056,7 @@ public class ParkingService {
         copy.setIdleFee(bill.idleFee());
         copy.setPenaltyFee(bill.penaltyFee());
         copy.setDiscountFee(bill.discountFee());
-        copy.setFeeStrategyName(currentFeeStrategy.getStrategyName());
+        copy.setFeeStrategyName(bill.receipt().getStrategyName());
         copy.setPaymentMethod(payMethod);
         copy.setFeeBreakdown(bill.receipt().toFormattedText());
         return copy;
@@ -1998,7 +2071,7 @@ public class ParkingService {
         session.setIdleFee(bill.idleFee());
         session.setPenaltyFee(bill.penaltyFee());
         session.setDiscountFee(bill.discountFee());
-        session.setFeeStrategyName(currentFeeStrategy.getStrategyName());
+        session.setFeeStrategyName(bill.receipt().getStrategyName());
         session.setPaymentMethod(payMethod);
         session.setFeeBreakdown(bill.receipt().toFormattedText());
         session.completeSession(exitTime, bill.totalSessionRevenue());
@@ -2177,13 +2250,17 @@ public class ParkingService {
         int oldSlotIndex = session.getSlotIndex();
         SessionState oldState = session.getState();
         boolean oldEvSwiped = session.isEvCardSwiped();
+        LocalDateTime oldEvFullSince = session.getEvFullSince();
         int newSlotIndex = findNextFreeSlotIndex(to.getSpotId());
 
         session.setSpotId(to.getSpotId());
         session.setSlotIndex(newSlotIndex);
-        if (!to.hasEvCharger() && session.getState() == SessionState.CHARGING_EV) {
-            session.setState(session.getPaidAt() != null ? SessionState.PAID_EXITING : SessionState.PARKED);
+        if (!to.hasEvCharger()) {
+            if (session.getState() == SessionState.CHARGING_EV) {
+                session.setState(session.getPaidAt() != null ? SessionState.PAID_EXITING : SessionState.PARKED);
+            }
             session.setEvCardSwiped(false);
+            session.setEvFullSince(null); // Không tính phạt chiếm trụ sau khi đã dời xe sang ô thường
         }
         try {
             repo.updateActiveSession(session);
@@ -2192,11 +2269,13 @@ public class ParkingService {
             session.setSlotIndex(oldSlotIndex);
             session.setState(oldState);
             session.setEvCardSwiped(oldEvSwiped);
+            session.setEvFullSince(oldEvFullSince);
             throw ex;
         }
 
         from.releaseVehicle(licensePlate);
-        if (floor3EcoMode && from.getFloor() == 3 && !from.isOccupied()) {
+        int ecoFloor = Math.max(2, activeFloorCount);
+        if (!from.isOccupied() && ((floor3EcoMode && from.getFloor() == ecoFloor) || from.getFloor() > activeFloorCount)) {
             from.setEcoShutdown(true);
         }
         to.occupy(v, allowMulti);
@@ -2246,6 +2325,10 @@ public class ParkingService {
     public synchronized void toggleFloor3EcoMode(boolean enableEco, LocalDateTime now) {
         if (enableEco && configuredFloorCount < 2) {
             throw new IllegalArgumentException("Bãi xe 1 tầng không thể bật chế độ tắt đèn theo tầng.");
+        }
+        if (!enableEco && activeFloorCount < 2) {
+            this.floor3EcoMode = false;
+            return;
         }
         int ecoFloor = Math.max(2, activeFloorCount);
         this.floor3EcoMode = enableEco;

@@ -5,6 +5,7 @@ import com.parking.factory.VehicleFactory;
 import com.parking.model.BlacklistEntry;
 import com.parking.model.CustomerType;
 import com.parking.model.ElectricCar;
+import com.parking.model.OperatorRole;
 import com.parking.model.ParkingSession;
 import com.parking.model.ParkingSpot;
 import com.parking.model.PaymentMethod;
@@ -72,6 +73,7 @@ public class WebSimulationEngine {
         String targetSpotId;
         String actionBubble;
         boolean bubbleAlert;
+        boolean awaitingGuard;
         int pauseFramesRemaining;
         final Deque<double[]> waypoints = new ArrayDeque<>();
 
@@ -96,6 +98,9 @@ public class WebSimulationEngine {
         }
 
         boolean stepMovement(double speedMult) {
+            if (awaitingGuard) {
+                return false;
+            }
             if (pauseFramesRemaining > 0) {
                 pauseFramesRemaining--;
                 return pauseFramesRemaining == 0;
@@ -151,6 +156,7 @@ public class WebSimulationEngine {
 
     private volatile boolean running = false;
     private volatile int speedFactor = 1;
+    private volatile boolean manualGateMode = false;
     private volatile WhatIfRoiSimulator.TrafficScenario scenario = WhatIfRoiSimulator.TrafficScenario.OFFICE_WEEKDAY;
     private volatile boolean reversibleLanesEnabled = true;
 
@@ -184,10 +190,10 @@ public class WebSimulationEngine {
     private volatile int exitLockAlarmFlash = 0;
     private volatile int lastDemoFocusFloor = 0;
     private volatile long demoFocusSeq = 0;
-    private volatile String lastTelemetry = "Hệ thống sẵn sàng.";
+    private volatile String lastTelemetry = "Ready.";
     private volatile Map<String, Object> lastDecision = createDecision(
-            "info", "Sẵn sàng", "—", "—", 1,
-            List.of("Chọn tình huống thử nhanh hoặc mở Điều khiển cổng để cho xe vào, ra."));
+            "info", "Ready", "—", "—", 1,
+            List.of("Pick a quick test or open Gate Control to send cars in and out."));
 
     private final CopyOnWriteArrayList<Map<String, Object>> liveLogs = new CopyOnWriteArrayList<>();
 
@@ -216,7 +222,20 @@ public class WebSimulationEngine {
         exitLockAlarmFlash = 0;
     }
 
+    private static final java.util.logging.Logger LOG =
+            java.util.logging.Logger.getLogger(WebSimulationEngine.class.getName());
+    private volatile long layoutEpoch = 0L;
+
+    public synchronized void cancelGuidedRun() {
+        this.guidedActive = false;
+        this.guidedCompleted = false;
+        this.guidedProgressPct = 0;
+        this.guidedElapsedHours = 0.0;
+        this.onGuidedCompleteCallback = null;
+    }
+
     public synchronized void resetEntitiesForLayoutChange() {
+        layoutEpoch++;
         activeEntities.clear();
         scheduledExitsByPlate.clear();
         resetBarrierAndFlashArrays();
@@ -224,12 +243,13 @@ public class WebSimulationEngine {
         int floors = parkingService.getConfiguredFloorCount();
         int entries = parkingService.getEntryLaneCount();
         int exits = parkingService.getExitLaneCount();
-        lastTelemetry = String.format("Đã cập nhật sơ đồ: %d ô · %d tầng · %d làn vào / %d làn ra.",
+        lastTelemetry = String.format("Map updated: %d bays · %d floors · %d in / %d out lanes.",
                 totalSpots, floors, entries, exits);
         pushLog("INFO", lastTelemetry);
     }
 
     public synchronized void clearForDemoReset() {
+        layoutEpoch++;
         running = false;
         guidedActive = false;
         guidedCompleted = false;
@@ -241,10 +261,10 @@ public class WebSimulationEngine {
         scheduledExitsByPlate.clear();
         liveLogs.clear();
         resetBarrierAndFlashArrays();
-        lastTelemetry = "Đã đặt lại bãi xe về trạng thái ban đầu: 8 xe đang gửi, 3/5 trụ sạc còn trống.";
+        lastTelemetry = "Garage reset: 8 parked cars, 3/5 EV chargers open.";
         lastDecision = createDecision(
-                "ok", "Đã đặt lại dữ liệu bãi xe", "—", "F2-23", 2,
-                List.of("8 xe đang gửi, 3 trụ sạc xe điện còn trống ở tầng 2, 1 đơn đặt chỗ trước ở tầng 1."));
+                "ok", "Garage data reset", "—", "F2-23", 2,
+                List.of("8 cars parked, 3 EV chargers free on Floor 2, 1 booking on Floor 1."));
         focusDemoFloor(2);
         pushLog("INFO", lastTelemetry);
     }
@@ -264,7 +284,7 @@ public class WebSimulationEngine {
         });
         this.scheduler.scheduleAtFixedRate(this::safeAnimTick, 50, 50, TimeUnit.MILLISECONDS);
         this.scheduler.scheduleAtFixedRate(this::safeLogicTick, 600, 600, TimeUnit.MILLISECONDS);
-        pushLog("INFO", "Hệ thống đã sẵn sàng.");
+        pushLog("INFO", "System ready.");
     }
 
     public synchronized void start() {
@@ -273,14 +293,14 @@ public class WebSimulationEngine {
             scheduledExitsByPlate.putIfAbsent(s.getLicensePlate(), now.plusMinutes(20 + random.nextInt(120)));
         }
         running = true;
-        lastTelemetry = "Đang chạy mô phỏng (" + speedFactor + "x · " + scenario.getDisplayName() + ").";
-        pushLog("INFO", "Bắt đầu mô phỏng tốc độ " + speedFactor + "x.");
+        lastTelemetry = "Running simulation (" + speedFactor + "x · " + scenario.getDisplayName() + ").";
+        pushLog("INFO", "Started simulation at " + speedFactor + "x.");
     }
 
     public synchronized void pause() {
         running = false;
-        lastTelemetry = "Đã tạm dừng mô phỏng.";
-        pushLog("INFO", "Tạm dừng mô phỏng.");
+        lastTelemetry = "Simulation paused.";
+        pushLog("INFO", "Simulation paused.");
     }
 
     public synchronized void startGuidedDayRun(String configName, int targetHours, Runnable onComplete) {
@@ -291,7 +311,7 @@ public class WebSimulationEngine {
         var st = parkingService.getStats();
         this.guidedActive = true;
         this.guidedCompleted = false;
-        this.guidedConfigName = configName != null && !configName.isBlank() ? configName : "Tùy chỉnh";
+        this.guidedConfigName = configName != null && !configName.isBlank() ? configName : "Custom";
         this.guidedTargetHours = Math.max(4, Math.min(24, targetHours));
         this.guidedStartTime = now;
         this.guidedProgressPct = 0;
@@ -312,7 +332,7 @@ public class WebSimulationEngine {
         for (int i = 0; i < 3; i++) {
             if (activeEntities.size() < MAX_ACTIVE_ENTITIES) spawnNextArrival();
         }
-        lastTelemetry = "Đang mô phỏng 1 ngày vận hành cho cấu hình \"" + this.guidedConfigName + "\".";
+        lastTelemetry = "Simulating 1 day for \"" + this.guidedConfigName + "\".";
         pushLog("INFO", lastTelemetry);
     }
 
@@ -325,7 +345,7 @@ public class WebSimulationEngine {
         this.guidedCompletedRunId = completedRunId;
         this.onGuidedCompleteCallback = null;
         this.running = false;
-        lastTelemetry = String.format("Hoàn tất lần mô phỏng #%d — đã tổng hợp dữ liệu vận hành và chi phí.", completedRunId);
+        lastTelemetry = String.format("Finished Run #%d. Costs and stats updated.", completedRunId);
         pushLog("INFO", lastTelemetry);
     }
 
@@ -373,7 +393,7 @@ public class WebSimulationEngine {
     public String getLaneConfigurationLabel() {
         int en = parkingService.getEntryLaneCount();
         int ex = parkingService.getExitLaneCount();
-        return String.format("%d Vào / %d Ra", en, ex);
+        return String.format("%d In / %d Out", en, ex);
     }
 
     public synchronized String triggerDemo(String type) {
@@ -391,7 +411,7 @@ public class WebSimulationEngine {
                     Vehicle v = VehicleFactory.createVehicle(sub.getVehicleType(), sub.getLicensePlate());
                     focusDemoFloor(v.requiredSize() == SpotSize.SMALL ? 1 : 2);
                     spawnManualEntry(v, CustomerType.RESIDENT, sub.getCardId(), null, null, true, false);
-                    yield "Xe cư dân " + sub.getApartmentCode() + " (" + sub.getLicensePlate() + ") đang vào làn thẻ.";
+                    yield "Resident " + sub.getApartmentCode() + " (" + sub.getLicensePlate() + ") entering card lane.";
                 }
                 yield triggerDemo("lock");
             }
@@ -406,10 +426,10 @@ public class WebSimulationEngine {
                 focusDemoFloor(2);
                 spawnManualEntry(ev, CustomerType.TRANSIENT, null, null, null, false, false);
                 if (freeEvCars > 0) {
-                    yield String.format("Xe điện %s đang vào — còn %d/%d trụ sạc trống tại tầng 2.",
+                    yield String.format("EV %s entering. %d/%d chargers free on Floor 2.",
                             ev.getLicensePlate(), freeEvCars, totalEvCars);
                 }
-                yield String.format("Đã kín %d/%d trụ sạc — xe điện %s sẽ đỗ tại ô thường (không sạc).",
+                yield String.format("All %d/%d chargers full. EV %s will use a regular bay.",
                         totalEvCars, totalEvCars, ev.getLicensePlate());
             }
             case "vip" -> {
@@ -423,37 +443,37 @@ public class WebSimulationEngine {
                     Vehicle v = VehicleFactory.createVehicle(sub.getVehicleType(), sub.getLicensePlate());
                     focusDemoFloor(2);
                     spawnManualEntry(v, CustomerType.VIP, sub.getCardId(), null, null, true, false);
-                    yield "Xe VIP " + sub.getLicensePlate() + " đang vào ô " + sub.getAssignedSpotId() + ".";
+                    yield "VIP " + sub.getLicensePlate() + " entering bay " + sub.getAssignedSpotId() + ".";
                 }
                 String plate = VehicleFactory.randomLicensePlate(SpotSize.MEDIUM, false, random);
                 Reservation r = parkingService.createReservation(plate, "CAR", false, now, 30);
                 focusDemoFloor(1);
                 spawnManualEntry(VehicleFactory.createVehicle("CAR", plate), CustomerType.PRE_BOOKING,
                         r.getBookingCode(), r.getBookingCode(), null, false, false);
-                yield "Xe đặt trước " + r.getBookingCode() + " đang vào ô " + r.getSpotId() + ".";
+                yield "Pre-booked " + r.getBookingCode() + " entering bay " + r.getSpotId() + ".";
             }
             case "violation" -> {
                 Vehicle rogue = VehicleFactory.createVehicle(SpotSize.MEDIUM,
                         VehicleFactory.randomLicensePlate(SpotSize.MEDIUM, false, random), false);
                 focusDemoFloor(2);
                 spawnManualEntry(rogue, CustomerType.TRANSIENT, null, null, null, false, true);
-                yield "Xe " + rogue.getLicensePlate() + " đang vào (tình huống đỗ sai khu vực).";
+                yield "Xe " + rogue.getLicensePlate() + " đang vào (wrong-zone test).";
             }
             case "lock" -> {
                 List<ParkingSession> active = parkingService.getAllActiveSessions();
                 if (active.isEmpty()) {
-                    yield "Chưa có xe trong bãi để kiểm tra khóa chống trộm.";
+                    yield "No parked cars to test anti-theft lock.";
                 }
                 ParkingSession victim = active.stream()
                         .filter(s -> !isAnimated(s.getLicensePlate()))
                         .findFirst()
                         .orElse(active.get(0));
                 focusDemoFloor(victim.getFloorNumber());
-                parkingService.lockSessionTemporarilyForDemo(victim.getLicensePlate(), now, "Bật khóa chống trộm");
+                parkingService.lockSessionTemporarilyForDemo(victim.getLicensePlate(), now, "Anti-theft lock on");
                 spawnManualExit(victim, true);
-                yield "Xe " + victim.getLicensePlate() + " đang bật khóa chống trộm và tiến ra cổng.";
+                yield "Xe " + victim.getLicensePlate() + " has anti-theft lock on and is heading to exit.";
             }
-            default -> throw new IllegalArgumentException("Kịch bản không hợp lệ: " + type);
+            default -> throw new IllegalArgumentException("Invalid scenario: " + type);
         };
     }
 
@@ -508,13 +528,13 @@ public class WebSimulationEngine {
         return bestLane;
     }
 
-    public boolean spawnManualEntry(Vehicle vehicle,
-                                    CustomerType type,
-                                    String cardId,
-                                    String bookingCode,
-                                    String preferredSpotId,
-                                    boolean useResidentLane,
-                                    boolean rogue) {
+    public synchronized boolean spawnManualEntry(Vehicle vehicle,
+                                                 CustomerType type,
+                                                 String cardId,
+                                                 String bookingCode,
+                                                 String preferredSpotId,
+                                                 boolean useResidentLane,
+                                                 boolean rogue) {
         if (vehicle == null || isAnimated(vehicle.getLicensePlate())) return false;
         int entryCount = Math.max(1, Math.min(MAX_LANES, parkingService.getEntryLaneCount()));
         int laneIdx = pickEntryLaneIndex(useResidentLane);
@@ -529,13 +549,13 @@ public class WebSimulationEngine {
         MovingEntity e = new MovingEntity(seq.getAndIncrement(), vehicle, type, cardId, bookingCode,
                 true, useResidentLane, laneIdx, rogue, minX, lanePosY);
         e.preferredSpotId = preferredSpotId;
-        e.actionBubble = useResidentLane ? "Vào làn thẻ" : "Vào làn vé";
+        e.actionBubble = useResidentLane ? "Card lane" : "Ticket lane";
         e.addWaypoint(145.0, lanePosY);
         activeEntities.add(e);
         return true;
     }
 
-    public boolean spawnManualExit(ParkingSession session, boolean forceLockTest) {
+    public synchronized boolean spawnManualExit(ParkingSession session, boolean forceLockTest) {
         if (session == null || isAnimated(session.getLicensePlate())) return false;
         Vehicle v = VehicleFactory.createVehicle(session.getVehicleType(), session.getLicensePlate());
         double[] pos = computeSpotCoordsForSpot(session.getSpotId());
@@ -549,7 +569,7 @@ public class WebSimulationEngine {
         e.targetFloor = session.getFloorNumber();
         e.targetSpotId = session.getSpotId();
         e.forceLockTest = forceLockTest;
-        e.actionBubble = session.getPaidAt() != null ? "Đã thanh toán" : "Rời " + session.getSpotId();
+        e.actionBubble = session.getPaidAt() != null ? "Paid" : "Leaving " + session.getSpotId();
         e.addWaypoint(765.0, pos[1]);
         e.addWaypoint(765.0, exitPosY);
         e.addWaypoint(838.0, exitPosY);
@@ -562,23 +582,266 @@ public class WebSimulationEngine {
         entry.put("time", simClock.format("HH:mm:ss"));
         entry.put("level", level);
         entry.put("message", message);
-        liveLogs.add(0, entry);
-        while (liveLogs.size() > 60) {
-            liveLogs.remove(liveLogs.size() - 1);
+        synchronized (liveLogs) {
+            liveLogs.add(0, entry);
+            while (liveLogs.size() > 60) {
+                liveLogs.remove(liveLogs.size() - 1);
+            }
         }
+    }
+
+    public boolean isManualGateMode() {
+        return manualGateMode;
+    }
+
+    public void setManualGateMode(boolean manualGateMode) {
+        this.manualGateMode = manualGateMode;
+        if (!manualGateMode) {
+            // Tự động giải phóng các xe đang chờ nếu chuyển sang chế độ tự động
+            for (MovingEntity e : activeEntities) {
+                if (e.awaitingGuard) {
+                    e.awaitingGuard = false;
+                    e.pauseFramesRemaining = 1;
+                }
+            }
+        }
+    }
+
+    public Map<String, Object> decidePendingGate(long entityId, boolean approve) {
+        MovingEntity target = null;
+        for (MovingEntity e : activeEntities) {
+            if (e.id == entityId && e.awaitingGuard) {
+                target = e;
+                break;
+            }
+        }
+        if (target == null) {
+            throw new IllegalArgumentException("Vehicle is no longer waiting at gate.");
+        }
+        target.awaitingGuard = false;
+        LocalDateTime now = simClock.getCurrentTime();
+        int li = Math.max(0, Math.min(MAX_LANES - 1, target.laneIndex));
+
+        if (target.phase == Phase.AT_ENTRY_SCAN) {
+            if (!approve) {
+                target.phase = Phase.REJECTED_UTURN;
+                target.bubbleAlert = true;
+                target.actionBubble = "Denied";
+                target.addWaypoint(110.0, target.y + 34.0);
+                target.addWaypoint(-45.0, target.y + 34.0);
+                lastTelemetry = "Operator denied " + target.vehicle.getLicensePlate() + " at entry.";
+                lastDecision = createDecision("err", lastTelemetry, target.vehicle.getLicensePlate(), "Entry Gate", 1, List.of(lastTelemetry));
+                pushLog("ERR", lastTelemetry);
+                return Map.of("ok", true, "approved", false, "message", lastTelemetry);
+            }
+            ParkingService.CheckInOutcome out = parkingService.checkInDetailed(new ParkingService.CheckInRequest(
+                    target.vehicle, now, target.cardId, target.bookingCode, target.preferredSpotId, target.simulateRogue, true));
+            if (out.success() && out.assignedSpot() != null) {
+                completeApprovedEntry(target, out, now, li);
+                return Map.of("ok", true, "approved", true, "spotId", out.assignedSpot().getSpotId(), "message", lastTelemetry);
+            } else {
+                target.phase = Phase.REJECTED_UTURN;
+                target.bubbleAlert = true;
+                target.actionBubble = "Entry denied";
+                target.addWaypoint(110.0, target.y + 34.0);
+                target.addWaypoint(-45.0, target.y + 34.0);
+                lastTelemetry = "Cannot admit " + target.vehicle.getLicensePlate() + " - " + out.message();
+                lastDecision = createDecision("err", lastTelemetry, target.vehicle.getLicensePlate(), "Entry Gate", 1, List.of(lastTelemetry));
+                pushLog("ERR", lastTelemetry);
+                return Map.of("ok", false, "approved", false, "message", out.message());
+            }
+        }
+
+        if (target.phase == Phase.AT_EXIT_SCAN) {
+            ParkingSession active = parkingService.findSessionForQuery(target.vehicle.getLicensePlate());
+            if (active == null) {
+                target.phase = Phase.FINISHED;
+                return Map.of("ok", false, "message", "Parking session not found.");
+            }
+            if (!approve) {
+                target.phase = Phase.REJECTED_UTURN;
+                target.bubbleAlert = true;
+                target.actionBubble = "Held at gate";
+                double[] backPos = computeSpotCoordsForSpot(active.getSpotId());
+                target.addWaypoint(765.0, target.y);
+                target.addWaypoint(backPos[0], backPos[1]);
+                lastTelemetry = "Operator held " + active.getLicensePlate() + " at exit gate.";
+                lastDecision = createDecision("warn", lastTelemetry, active.getLicensePlate(), active.getSpotId(), active.getFloorNumber(), List.of(lastTelemetry));
+                pushLog("WARN", lastTelemetry);
+                return Map.of("ok", true, "approved", false, "message", lastTelemetry);
+            }
+            PaymentMethod pm = (active.getCustomerType() == CustomerType.RESIDENT || active.getCustomerType() == CustomerType.VIP)
+                    ? PaymentMethod.MONTHLY_PASS
+                    : (active.getPaidAt() != null ? active.getPaymentMethod() : PaymentMethod.QR_TRANSFER);
+            boolean forceUnlock = active.isVehicleLocked() && parkingService.getCurrentOperatorRole() == OperatorRole.ADMIN;
+            ParkingService.CheckOutOutcome out = parkingService.checkOutDetailed(new ParkingService.CheckOutRequest(
+                    active.getLicensePlate(), now, null, active.getVoucherCode(),
+                    false, pm, forceUnlock, parkingService.getCurrentOperatorRole(),
+                    forceUnlock ? "Admin unlocked at gate panel" : null));
+            if (out.blockedByVehicleLock()) {
+                exitLockAlarmFlash = 36;
+                target.phase = Phase.REJECTED_UTURN;
+                target.bubbleAlert = true;
+                target.actionBubble = "LOCKED!";
+                double[] backPos = computeSpotCoordsForSpot(active.getSpotId());
+                target.addWaypoint(765.0, target.y);
+                target.addWaypoint(backPos[0], backPos[1]);
+                lastTelemetry = "Anti-theft lock is on. Only Admin can unlock " + active.getLicensePlate() + ".";
+                pushLog("ERR", lastTelemetry);
+                return Map.of("ok", false, "blockedByVehicleLock", true, "message", lastTelemetry);
+            }
+            if (out.success()) {
+                exitBarriers[li] = 1.0;
+                int fl = Math.max(1, Math.min(MAX_FLOORS, target.targetFloor));
+                if (fl >= 2) { floorRampPulses[fl] = 20; floorRampEntering[fl] = false; }
+                long fee = out.receipt() != null ? out.receipt().getTotalPayableVnd()
+                        : (out.session().getFee() != null ? out.session().getFee() : 0L);
+                target.phase = Phase.EXITING_OUT;
+                target.actionBubble = String.format("Thu %,d ₫", fee);
+                target.addWaypoint(CANVAS_W + 60.0, target.y);
+                lastTelemetry = String.format("Released %s from %s. Fee: %,d ₫.", active.getLicensePlate(), active.getSpotId(), fee);
+                lastDecision = createDecision("ok", lastTelemetry, active.getLicensePlate(), active.getSpotId(), active.getFloorNumber(), List.of(lastTelemetry));
+                pushLog("OUT", lastTelemetry);
+                Map<String, Object> resp = new LinkedHashMap<>();
+                resp.put("ok", true);
+                resp.put("approved", true);
+                resp.put("message", lastTelemetry);
+                if (out.receipt() != null) {
+                    resp.put("formattedReceipt", out.receipt().toFormattedText());
+                }
+                return resp;
+            }
+            target.awaitingGuard = true;
+            return Map.of("ok", false, "message", out.message());
+        }
+        return Map.of("ok", false, "message", "Invalid state.");
+    }
+
+    private void completeApprovedEntry(MovingEntity e, ParkingService.CheckInOutcome out, LocalDateTime now, int li) {
+        ParkingSpot spot = out.assignedSpot();
+        ParkingSession sess = out.session();
+        e.targetFloor = spot.getFloor();
+        e.targetSpotId = spot.getSpotId();
+        entryBarriers[li] = 1.0;
+        int fl = Math.max(1, Math.min(MAX_FLOORS, spot.getFloor()));
+        if (fl >= 2) { floorRampPulses[fl] = 20; floorRampEntering[fl] = true; }
+        synchronized (this) {
+            scheduledExitsByPlate.put(sess.getLicensePlate(), now.plusMinutes(30 + random.nextInt(140)));
+        }
+        double[] pos = computeSpotCoordsForSpot(spot.getSpotId());
+        e.phase = Phase.DRIVING_TO_SPOT;
+        e.addWaypoint(238.0, e.y);
+        e.addWaypoint(238.0, pos[1]);
+        e.addWaypoint(pos[0], pos[1]);
+        e.bubbleAlert = spot.getStatus() == SpotStatus.VIOLATION || (e.vehicle.isElectric() && !spot.hasEvCharger());
+        e.actionBubble = "Parked " + spot.getSpotId();
+        lastTelemetry = String.format("Admitted %s to %s (Floor %d).", e.vehicle.getLicensePlate(), spot.getSpotId(), spot.getFloor());
+        lastDecision = createDecision(e.bubbleAlert ? "warn" : "ok", lastTelemetry, e.vehicle.getLicensePlate(), spot.getSpotId(), spot.getFloor(), List.of(lastTelemetry));
+        pushLog(e.bubbleAlert ? "WARN" : "IN", lastTelemetry);
+    }
+
+    private Map<String, Object> buildGateCheckSnapshot(MovingEntity e, LocalDateTime now) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        boolean isEntry = e.phase == Phase.AT_ENTRY_SCAN;
+        m.put("entityId", e.id);
+        m.put("direction", isEntry ? "ENTRY" : "EXIT");
+        m.put("lane", e.laneIndex + 1);
+        m.put("plate", e.vehicle.getLicensePlate());
+        m.put("vehicleType", e.vehicle.getVehicleType());
+        m.put("electric", e.vehicle.isElectric());
+        m.put("customerType", e.customerType.name());
+        m.put("customerLabel", switch (e.customerType) {
+            case RESIDENT -> "Resident";
+            case VIP -> "VIP";
+            case PRE_BOOKING -> "Pre-Booked";
+            default -> "Guest";
+        });
+        m.put("cardId", e.cardId != null ? e.cardId : "");
+        m.put("bookingCode", e.bookingCode != null ? e.bookingCode : "");
+
+        String severity = "ok";
+        String issue = "OK, ready to open";
+        boolean canApprove = true;
+
+        if (isEntry) {
+            String canonical = Vehicle.canonicalPlate(e.vehicle.getLicensePlate());
+            BlacklistEntry bl = parkingService.getBlacklist().stream()
+                    .filter(b -> b.getCanonicalPlate().equals(canonical)).findFirst().orElse(null);
+            Subscription sub = parkingService.findSubscriptionByPlate(e.vehicle.getLicensePlate()).orElse(null);
+            if (bl != null) {
+                severity = "err";
+                issue = "Blacklisted: " + bl.getReason();
+                canApprove = false;
+            } else if (sub != null && sub.isVehicleLocked()) {
+                severity = "warn";
+                issue = "Anti-theft lock is on (allowed in, blocked on exit)";
+            } else if (sub != null && (e.cardId == null || e.cardId.isBlank())) {
+                severity = "warn";
+                issue = "No card, issuing guest ticket";
+            } else if (sub != null && !sub.matchesCard(e.cardId)) {
+                severity = "err";
+                issue = "Wrong resident card (expected: " + sub.getCardId() + ")";
+                canApprove = false;
+            } else if (sub != null) {
+                severity = "ok";
+                issue = "Matched Plate + Card " + sub.getCardId();
+            } else if (e.bookingCode != null && !e.bookingCode.isBlank()) {
+                issue = "Pre-booked, code " + e.bookingCode;
+            }
+            m.put("spotId", e.preferredSpotId != null ? e.preferredSpotId : "Auto");
+            m.put("feeEstimate", 0L);
+        } else {
+            ParkingSession active = parkingService.findSessionForQuery(e.vehicle.getLicensePlate());
+            if (active != null) {
+                m.put("spotId", active.getSpotId());
+                m.put("evPct", Math.round(active.getEvCurrentBatteryPct()));
+                m.put("evKwh", Math.round(active.getEvKwhDelivered() * 10.0) / 10.0);
+                m.put("vehicleLocked", active.isVehicleLocked());
+                m.put("paid", active.getPaidAt() != null);
+                long est = parkingService.previewBill(active, now, active.getVoucherCode(), false, PaymentMethod.QR_TRANSFER).totalPayable();
+                m.put("feeEstimate", est);
+                if (active.isVehicleLocked()) {
+                    boolean isAdmin = parkingService.getCurrentOperatorRole() == OperatorRole.ADMIN;
+                    severity = "err";
+                    issue = isAdmin
+                            ? "Anti-theft lock on. Admin can verify and unlock."
+                            : "Anti-theft lock on. Gate closed (wait for Admin).";
+                    canApprove = isAdmin;
+                } else if (active.getViolationType() != null && !active.getViolationType().isBlank()) {
+                    severity = "warn";
+                    issue = "Wrong-spot fine added to bill.";
+                } else if (active.getPaidAt() != null) {
+                    severity = "ok";
+                    issue = "Already paid, ready to open.";
+                } else {
+                    issue = String.format("Collect %,d ₫ at exit", est);
+                }
+            }
+        }
+        m.put("severity", severity);
+        m.put("issue", issue);
+        m.put("canApprove", canApprove);
+        return m;
     }
 
     public Map<String, Object> getTelemetrySnapshot() {
         int entryQ = 0, exitQ = 0;
+        LocalDateTime now = simClock.getCurrentTime();
         List<Map<String, Object>> entityMaps = new ArrayList<>();
+        List<Map<String, Object>> pendingChecks = new ArrayList<>();
         for (MovingEntity e : activeEntities) {
             if (e.phase == Phase.APPROACHING_ENTRY || e.phase == Phase.AT_ENTRY_SCAN) entryQ++;
             if (e.phase == Phase.DRIVING_TO_EXIT || e.phase == Phase.AT_EXIT_SCAN) exitQ++;
+            if (e.awaitingGuard) {
+                pendingChecks.add(buildGateCheckSnapshot(e, now));
+            }
             entityMaps.add(e.toMap());
         }
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("running", running);
         snap.put("speed", speedFactor);
+        snap.put("manualGateMode", manualGateMode);
+        snap.put("pendingGateChecks", pendingChecks);
         snap.put("scenario", scenario.name());
         snap.put("scenarioLabel", scenario.getDisplayName());
         snap.put("laneConfigLabel", getLaneConfigurationLabel());
@@ -660,11 +923,12 @@ public class WebSimulationEngine {
 
             int spawnBudget = (entryLanes >= 4 && arrivalProb > 0.65) ? 2 : 1;
             for (int sp = 0; sp < spawnBudget; sp++) {
+                if (manualGateMode && entryQ >= 2) break;
                 if (activeEntities.size() < maxEntities && random.nextDouble() < arrivalProb) {
                     if (entryQ >= maxQueue) {
                         Vehicle balked = VehicleFactory.randomVehicle(random);
                         parkingService.getStats().recordQueueBalk(balked);
-                        lastTelemetry = "Bỏ hàng đợi: " + balked.getLicensePlate() + " rời đi do kẹt barie vào.";
+                        lastTelemetry = "Left queue: " + balked.getLicensePlate() + " drove away (gate busy).";
                         pushLog("WARN", lastTelemetry);
                     } else {
                         spawnNextArrival();
@@ -673,24 +937,23 @@ public class WebSimulationEngine {
                 }
             }
 
+            long currentExitQ = activeEntities.stream()
+                    .filter(e -> e.phase == Phase.DRIVING_TO_EXIT || e.phase == Phase.AT_EXIT_SCAN)
+                    .count();
+            int maxExitSpawn = manualGateMode ? Math.max(0, 2 - (int) currentExitQ) : 999;
             List<String> due = new ArrayList<>();
             synchronized (this) {
                 for (Map.Entry<String, LocalDateTime> entry : scheduledExitsByPlate.entrySet()) {
-                    if (!now.isBefore(entry.getValue())) due.add(entry.getKey());
+                    if (due.size() >= maxExitSpawn) break;
+                    if (!now.isBefore(entry.getValue()) && !isAnimated(entry.getKey())) {
+                        due.add(entry.getKey());
+                    }
                 }
                 for (String p : due) scheduledExitsByPlate.remove(p);
             }
             for (String plate : due) {
                 ParkingSession sess = parkingService.findSessionForQuery(plate);
                 if (sess != null && !isAnimated(plate)) {
-                    if (sess.getCustomerType() == CustomerType.TRANSIENT && sess.getPaidAt() == null
-                            && random.nextDouble() < parkingService.getHardwareCapabilities().payOnFootAdoptionRate()) {
-                        try {
-                            parkingService.payOnFoot(plate, PaymentMethod.QR_TRANSFER,
-                                    random.nextDouble() < 0.25 ? "MALL2H" : null, now);
-                        } catch (RuntimeException ignored) {
-                        }
-                    }
                     spawnManualExit(sess, false);
                 }
             }
@@ -712,14 +975,20 @@ public class WebSimulationEngine {
                     }
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable ex) {
+            LOG.log(java.util.logging.Level.WARNING, "Lỗi trong safeLogicTick", ex);
         }
         if (completeCb != null) {
-            try { completeCb.run(); } catch (Throwable ignored) {}
+            try {
+                completeCb.run();
+            } catch (Throwable ex) {
+                LOG.log(java.util.logging.Level.WARNING, "Lỗi khi hoàn tất guided run", ex);
+            }
         }
     }
 
     private void safeAnimTick() {
+        long epoch = this.layoutEpoch;
         try {
             double closeStep = 0.048 * parkingService.getHardwareCapabilities().barrierSpeedMultiplier();
             for (int i = 0; i < MAX_LANES; i++) {
@@ -736,15 +1005,18 @@ public class WebSimulationEngine {
             double speedMult = Math.min(2.6, 1.0 + speedFactor * 0.25);
             Iterator<MovingEntity> it = activeEntities.iterator();
             while (it.hasNext()) {
+                if (this.layoutEpoch != epoch) return;
                 MovingEntity e = it.next();
                 if (isBlockedAhead(e)) continue;
                 if (!e.stepMovement(speedMult)) continue;
+                if (this.layoutEpoch != epoch) return;
                 handleReachedWaypoint(e);
                 if (e.phase == Phase.FINISHED) {
                     activeEntities.remove(e);
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable ex) {
+            LOG.log(java.util.logging.Level.WARNING, "Lỗi trong safeAnimTick", ex);
         }
     }
 
@@ -781,12 +1053,18 @@ public class WebSimulationEngine {
                 e.pauseFramesRemaining = Math.max(5, (int) Math.round(caps.entryGateServiceSeconds() * 2.0) / Math.max(1, speedFactor));
                 entryScanFlashes[li] = 16;
                 if (e.useResidentLane) {
-                    e.actionBubble = "Kiểm tra thẻ";
+                    e.actionBubble = "Checking card";
                 } else {
-                    e.actionBubble = e.bookingCode != null ? "Đặt trước" : "Quét biển số";
+                    e.actionBubble = e.bookingCode != null ? "Pre-booked" : "Scanning plate";
                 }
             }
             case AT_ENTRY_SCAN -> {
+                if (manualGateMode) {
+                    e.awaitingGuard = true;
+                    e.actionBubble = "Waiting in";
+                    entryScanFlashes[li] = 24;
+                    return;
+                }
                 ParkingService.CheckInOutcome out;
                 try {
                     out = parkingService.checkInDetailed(new ParkingService.CheckInRequest(
@@ -817,50 +1095,56 @@ public class WebSimulationEngine {
                     boolean violation = spot.getStatus() == SpotStatus.VIOLATION;
                     boolean evNoCharger = e.vehicle.isElectric() && !spot.hasEvCharger();
                     e.bubbleAlert = violation || evNoCharger;
-                    e.actionBubble = blockedByLock ? "Khóa sàn chặn · về " + spot.getSpotId()
-                            : (violation ? "Đỗ sai · " + spot.getSpotId()
-                            : (spot.hasEvCharger() && e.vehicle.isElectric() ? (spot.isEvFastDcCharger() ? "Sạc 60kW · " : "Sạc 22kW · ") + spot.getSpotId()
-                            : (evNoCharger ? "Không sạc · " + spot.getSpotId() : "Đỗ " + spot.getSpotId())));
+                    e.actionBubble = blockedByLock ? "Lock blocked · to " + spot.getSpotId()
+                            : (violation ? "Parked sai · " + spot.getSpotId()
+                            : (spot.hasEvCharger() && e.vehicle.isElectric() ? (spot.isEvFastDcCharger() ? "Fast 60kW · " : "Charge 22kW · ") + spot.getSpotId()
+                            : (evNoCharger ? "No charger · " + spot.getSpotId() : "Parked " + spot.getSpotId())));
                     lastTelemetry = blockedByLock
-                            ? String.format("Khóa gập mặt đất đã chặn xe %s đỗ sai — chuyển về ô %s.", e.vehicle.getLicensePlate(), spot.getSpotId())
+                            ? String.format("Floor lock blocked %s. Moved to %s.", e.vehicle.getLicensePlate(), spot.getSpotId())
                             : (violation
-                                    ? String.format("Camera tại ô %s phát hiện xe %s đỗ sai — đã gắn cảnh báo và phụ thu.", spot.getSpotId(), e.vehicle.getLicensePlate())
+                                    ? String.format("Camera at %s caught %s in wrong spot. Fine added.", spot.getSpotId(), e.vehicle.getLicensePlate())
                                     : (undetectedWrong
-                                            ? String.format("Xe %s vào ô %s (ô chưa lắp camera báo trống nên hệ thống không tự báo đỗ sai).", e.vehicle.getLicensePlate(), spot.getSpotId())
+                                            ? String.format("%s parked at %s (no bay camera here to auto-flag).", e.vehicle.getLicensePlate(), spot.getSpotId())
                                             : (evNoCharger
-                                                    ? String.format("Đã hết trụ sạc trống — xe điện %s xếp tại ô %s (chỉ đỗ, không sạc).", e.vehicle.getLicensePlate(), spot.getSpotId())
+                                                    ? String.format("All chargers full. EV %s parked at %s (no charging).", e.vehicle.getLicensePlate(), spot.getSpotId())
                                                     : (spot.hasEvCharger() && e.vehicle.isElectric()
-                                                            ? String.format("Xe điện %s vào ô %s — bắt đầu sạc (%s).", e.vehicle.getLicensePlate(), spot.getSpotId(), spot.isEvFastDcCharger() ? "60kW" : "22kW")
-                                                            : String.format("Xe %s vào ô %s (tầng %d).", e.vehicle.getLicensePlate(), spot.getSpotId(), spot.getFloor())))));
+                                                            ? String.format("EV %s parked at %s. Charging started (%s).", e.vehicle.getLicensePlate(), spot.getSpotId(), spot.isEvFastDcCharger() ? "60kW" : "22kW")
+                                                            : String.format("%s parked at %s (Floor %d).", e.vehicle.getLicensePlate(), spot.getSpotId(), spot.getFloor())))));
                     String tone = (violation || evNoCharger) ? "warn" : ((blockedByLock || undetectedWrong) ? "info" : "ok");
                     lastDecision = createDecision(tone, lastTelemetry, e.vehicle.getLicensePlate(), spot.getSpotId(), spot.getFloor(), List.of(lastTelemetry));
                     pushLog((violation || evNoCharger) ? "WARN" : (blockedByLock || undetectedWrong ? "INFO" : "IN"), lastTelemetry);
                 } else {
                     e.phase = Phase.REJECTED_UTURN;
                     e.bubbleAlert = true;
-                    e.actionBubble = "Từ chối vào";
+                    e.actionBubble = "Entry denied";
                     e.addWaypoint(110.0, e.y + 34.0);
                     e.addWaypoint(-45.0, e.y + 34.0);
                     lastTelemetry = "Từ chối xe " + e.vehicle.getLicensePlate() + " — " + out.message();
-                    lastDecision = createDecision("err", lastTelemetry, e.vehicle.getLicensePlate(), "Cổng vào", 1, List.of(lastTelemetry));
+                    lastDecision = createDecision("err", lastTelemetry, e.vehicle.getLicensePlate(), "Entry Gate", 1, List.of(lastTelemetry));
                     pushLog("ERR", lastTelemetry);
                 }
             }
             case DRIVING_TO_SPOT -> {
                 e.phase = Phase.AT_SPOT_ACTION;
                 e.pauseFramesRemaining = Math.max(6, 12 / Math.max(1, speedFactor));
-                e.actionBubble = "Đã đỗ " + e.targetSpotId;
+                e.actionBubble = "Parked " + e.targetSpotId;
             }
             case AT_SPOT_ACTION, EXITING_OUT -> e.phase = Phase.FINISHED;
             case DRIVING_TO_EXIT -> {
                 e.phase = Phase.AT_EXIT_SCAN;
                 e.pauseFramesRemaining = Math.max(5, (int) Math.round(caps.exitGateServiceSeconds() * 1.9) / Math.max(1, speedFactor));
                 exitScanFlashes[li] = 16;
-                e.actionBubble = e.useResidentLane ? "Kiểm tra khóa" : "Tính phí";
+                e.actionBubble = e.useResidentLane ? "Check lock" : "Billing";
             }
             case AT_EXIT_SCAN -> {
                 ParkingSession active = parkingService.findSessionForQuery(e.vehicle.getLicensePlate());
                 if (active == null) { e.phase = Phase.FINISHED; return; }
+                if (manualGateMode) {
+                    e.awaitingGuard = true;
+                    e.actionBubble = active.isVehicleLocked() ? "Locked!" : "Waiting out";
+                    exitScanFlashes[li] = 24;
+                    return;
+                }
                 PaymentMethod pm = (active.getCustomerType() == CustomerType.RESIDENT || active.getCustomerType() == CustomerType.VIP)
                         ? PaymentMethod.MONTHLY_PASS
                         : (active.getPaidAt() != null ? active.getPaymentMethod()
@@ -881,11 +1165,11 @@ public class WebSimulationEngine {
                     exitLockAlarmFlash = 36;
                     e.phase = Phase.REJECTED_UTURN;
                     e.bubbleAlert = true;
-                    e.actionBubble = "LOCK CHẶN RA!";
+                    e.actionBubble = "LOCKED!";
                     double[] backPos = computeSpotCoordsForSpot(active.getSpotId());
                     e.addWaypoint(765.0, e.y);
                     e.addWaypoint(backPos[0], backPos[1]);
-                    lastTelemetry = "Khóa chống trộm đang bật — thanh chắn giữ đóng với xe " + active.getLicensePlate() + ".";
+                    lastTelemetry = "Anti-theft lock on. Gate kept closed for " + active.getLicensePlate() + ".";
                     lastDecision = createDecision("err", lastTelemetry, active.getLicensePlate(), active.getSpotId(), active.getFloorNumber(), List.of(lastTelemetry));
                     pushLog("ERR", lastTelemetry);
                     if (!e.forceLockTest) {
@@ -902,7 +1186,7 @@ public class WebSimulationEngine {
                     e.phase = Phase.EXITING_OUT;
                     e.actionBubble = String.format("Thu %,d ₫", fee);
                     e.addWaypoint(CANVAS_W + 60.0, e.y);
-                    lastTelemetry = String.format("Xe %s rời ô %s — thu %,d ₫.", active.getLicensePlate(), active.getSpotId(), fee);
+                    lastTelemetry = String.format("%s left %s. Collected %,d ₫.", active.getLicensePlate(), active.getSpotId(), fee);
                     lastDecision = createDecision("ok", lastTelemetry, active.getLicensePlate(), active.getSpotId(), active.getFloorNumber(), List.of(lastTelemetry));
                     pushLog("OUT", lastTelemetry);
                 } else {
@@ -910,12 +1194,8 @@ public class WebSimulationEngine {
                 }
             }
             case REJECTED_UTURN -> {
-                if (!e.entering && !e.forceLockTest) {
-                    ParkingSession active = parkingService.findSessionForQuery(e.vehicle.getLicensePlate());
-                    if (active != null && active.isVehicleLocked()) {
-                        parkingService.toggleVehicleLockByOwnerApp(active.getLicensePlate(), false, now, "Chủ xe mở khóa qua App");
-                    }
-                }
+                // Giữ nguyên trạng thái khóa chống trộm sau khi bị chặn ở cổng ra;
+                // chỉ cho phép mở khóa khi Admin hoặc chủ xe chủ động tắt khóa.
                 e.phase = Phase.FINISHED;
             }
             default -> e.phase = Phase.FINISHED;

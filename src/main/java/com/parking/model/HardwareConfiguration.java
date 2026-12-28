@@ -11,7 +11,7 @@ import java.util.Map;
  * và suy diễn năng lực vận hành thực tế cho cả Digital Twin 2D lẫn động cơ What-If ROI.
  */
 public class HardwareConfiguration {
-    public static final String DEFAULT_PROJECT_NAME = "Tòa nhà Phức hợp 3 Tầng — 60 Ô";
+    public static final String DEFAULT_PROJECT_NAME = "3-Floor Garage - 60 Bays";
 
     private String projectName;
     private String configName;
@@ -42,7 +42,7 @@ public class HardwareConfiguration {
 
     public HardwareConfiguration(String projectName, String configName, SensingTier basePreset) {
         this.projectName = (projectName == null || projectName.isBlank()) ? DEFAULT_PROJECT_NAME : projectName.trim();
-        this.configName = (configName == null || configName.isBlank()) ? "Tự thiết kế (Custom)" : configName.trim();
+        this.configName = (configName == null || configName.isBlank()) ? "Custom" : configName.trim();
         this.basePreset = basePreset;
         for (HardwareDeviceType type : HardwareDeviceType.values()) {
             quantities.put(type, 0);
@@ -111,7 +111,7 @@ public class HardwareConfiguration {
         double spotScale = spots / 60.0;
 
         HardwareConfiguration cfg = new HardwareConfiguration(
-                String.format("Dự án %d Tầng — %d Ô", fl, spots),
+                String.format("%d-Floor Garage - %d Bays", fl, spots),
                 effective.getDisplayName(),
                 effective
         );
@@ -433,7 +433,7 @@ public class HardwareConfiguration {
         }
         HardwareConfiguration cfg = new HardwareConfiguration(
                 props.getOrDefault("projectName", DEFAULT_PROJECT_NAME),
-                props.getOrDefault("configName", preset != null ? preset.getDisplayName() : "Tự thiết kế (Custom)"),
+                props.getOrDefault("configName", preset != null ? preset.getDisplayName() : "Custom"),
                 preset
         );
         for (HardwareDeviceType type : HardwareDeviceType.values()) {

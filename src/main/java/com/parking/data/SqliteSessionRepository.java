@@ -96,6 +96,7 @@ public class SqliteSessionRepository implements SessionRepository {
                         penalty_fee INTEGER DEFAULT 0,
                         discount_fee INTEGER DEFAULT 0,
                         fee_strategy TEXT,
+                        entry_surge_multiplier REAL NOT NULL DEFAULT 1.0,
                         payment_method TEXT DEFAULT 'CASH',
                         fee_breakdown TEXT,
                         FOREIGN KEY (spot_id) REFERENCES spots(spot_id)
@@ -256,6 +257,7 @@ public class SqliteSessionRepository implements SessionRepository {
                 {"penalty_fee", "INTEGER DEFAULT 0"},
                 {"discount_fee", "INTEGER DEFAULT 0"},
                 {"fee_strategy", "TEXT"},
+                {"entry_surge_multiplier", "REAL NOT NULL DEFAULT 1.0"},
                 {"payment_method", "TEXT DEFAULT 'CASH'"},
                 {"fee_breakdown", "TEXT"}
         };
@@ -543,9 +545,9 @@ public class SqliteSessionRepository implements SessionRepository {
                 voucher_code, ev_card_swiped, ev_start_pct, ev_current_pct,
                 ev_kwh, ev_full_since, paid_at, pay_on_foot_amount, prepaid_deposit,
                 parking_fee, ev_fee, idle_fee, penalty_fee, discount_fee,
-                fee_strategy, payment_method, fee_breakdown
+                fee_strategy, entry_surge_multiplier, payment_method, fee_breakdown
             )
-            VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?)
+            VALUES (?,?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?,?, ?,?,?,?,?, ?,?,?,?)
         """;
 
         try (Connection connection = DatabaseManager.getConnection();
@@ -585,8 +587,9 @@ public class SqliteSessionRepository implements SessionRepository {
             ps.setLong(32, session.getPenaltyFee());
             ps.setLong(33, session.getDiscountFee());
             ps.setString(34, session.getFeeStrategyName());
-            ps.setString(35, session.getPaymentMethod().name());
-            ps.setString(36, session.getFeeBreakdown());
+            ps.setDouble(35, session.getEntrySurgeMultiplier());
+            ps.setString(36, session.getPaymentMethod().name());
+            ps.setString(37, session.getFeeBreakdown());
 
             ps.executeUpdate();
         } catch (SQLException e) {
@@ -780,7 +783,6 @@ public class SqliteSessionRepository implements SessionRepository {
                 UNION ALL SELECT paid_at FROM sessions WHERE paid_at IS NOT NULL
                 UNION ALL SELECT ev_full_since FROM sessions WHERE ev_full_since IS NOT NULL
                 UNION ALL SELECT created_at FROM reservations
-                UNION ALL SELECT expires_at FROM reservations WHERE status = 'ACTIVE'
             )
             WHERE ts IS NOT NULL
         """;
@@ -1267,6 +1269,8 @@ public class SqliteSessionRepository implements SessionRepository {
         s.setPenaltyFee(rs.getLong("penalty_fee"));
         s.setDiscountFee(rs.getLong("discount_fee"));
         s.setFeeStrategyName(rs.getString("fee_strategy"));
+        double surge = rs.getDouble("entry_surge_multiplier");
+        s.setEntrySurgeMultiplier(rs.wasNull() || surge < 0.5 ? 1.0 : surge);
         s.setPaymentMethod(parseEnum(PaymentMethod.class, rs.getString("payment_method"), PaymentMethod.CASH));
         s.setFeeBreakdown(rs.getString("fee_breakdown"));
         return s;
@@ -1328,7 +1332,8 @@ public class SqliteSessionRepository implements SessionRepository {
                 st.execute("DELETE FROM audit_logs");
                 st.execute("DELETE FROM hardware_config");
                 st.execute("DELETE FROM spots");
-                st.execute("UPDATE subscriptions SET vehicle_locked = 0, monthly_ev_bill = 0");
+                st.execute("DELETE FROM subscriptions");
+                st.execute("DELETE FROM blacklist");
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();

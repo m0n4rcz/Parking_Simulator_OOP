@@ -989,10 +989,11 @@ public class JavaPlateRecognizer implements PlateOcrEngine {
 
     // --------------------------------------------------- Image Utilities
 
-    private static BufferedImage scaleDownIfNeeded(BufferedImage src, int maxW) {
-        if (src.getWidth() <= maxW) return src;
-        double scale = (double) maxW / src.getWidth();
-        int nw = maxW;
+    private static BufferedImage scaleDownIfNeeded(BufferedImage src, int maxDim) {
+        int maxSide = Math.max(src.getWidth(), src.getHeight());
+        if (maxSide <= maxDim) return src;
+        double scale = (double) maxDim / maxSide;
+        int nw = Math.max(1, (int) Math.round(src.getWidth() * scale));
         int nh = Math.max(1, (int) Math.round(src.getHeight() * scale));
         BufferedImage dst = new BufferedImage(nw, nh, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = dst.createGraphics();

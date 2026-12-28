@@ -55,13 +55,30 @@ public class FinancialAnalyzer {
                                        int activeFloorsCount,
                                        boolean floor3EcoMode,
                                        LocalDateTime referenceTime) {
+        int inferredTotalFloors = Math.max(1, activeFloorsCount + (floor3EcoMode ? 1 : 0));
+        return computeSnapshot(stats, subscriptions, config, simulatedHours,
+                activeFloorsCount, inferredTotalFloors, 2, 2, floor3EcoMode, referenceTime);
+    }
+
+    public PnLSnapshot computeSnapshot(Stats stats,
+                                       List<Subscription> subscriptions,
+                                       HardwareConfiguration config,
+                                       double simulatedHours,
+                                       int activeFloorsCount,
+                                       int configuredTotalFloors,
+                                       int entryLanes,
+                                       int exitLanes,
+                                       boolean floor3EcoMode,
+                                       LocalDateTime referenceTime) {
         if (config == null) {
             return computeSnapshot(stats, subscriptions, SensingTier.HYBRID_SMART, simulatedHours,
                     activeFloorsCount, floor3EcoMode, referenceTime);
         }
         int totalSpots = Math.max(1, stats.getTotalSpots());
-        int totalFloors = Math.max(1, activeFloorsCount + (floor3EcoMode ? 1 : 0));
-        HardwareConfiguration.DerivedCapabilities caps = config.computeCapabilities(totalSpots, totalFloors, 2, 2);
+        int totalFloors = Math.max(1, configuredTotalFloors);
+        int openFloors = Math.max(1, Math.min(totalFloors, activeFloorsCount));
+        HardwareConfiguration.DerivedCapabilities caps = config.computeCapabilities(
+                totalSpots, totalFloors, Math.max(1, entryLanes), Math.max(1, exitLanes));
 
         return computeSnapshotCore(
                 stats,
@@ -71,8 +88,9 @@ public class FinancialAnalyzer {
                 caps.revenueLeakageRate(),
                 caps.ecoFloorCount() > 0,
                 simulatedHours,
-                activeFloorsCount,
-                floor3EcoMode,
+                openFloors,
+                totalFloors,
+                floor3EcoMode && totalFloors >= 2,
                 referenceTime
         );
     }
@@ -84,6 +102,7 @@ public class FinancialAnalyzer {
                                        int activeFloorsCount,
                                        boolean floor3EcoMode,
                                        LocalDateTime referenceTime) {
+        int totalFloors = Math.max(1, activeFloorsCount + (floor3EcoMode ? 1 : 0));
         return computeSnapshotCore(
                 stats,
                 subscriptions,
@@ -93,6 +112,7 @@ public class FinancialAnalyzer {
                 true,
                 simulatedHours,
                 activeFloorsCount,
+                totalFloors,
                 floor3EcoMode,
                 referenceTime
         );
@@ -106,6 +126,7 @@ public class FinancialAnalyzer {
                                             boolean hasEcoController,
                                             double simulatedHours,
                                             int activeFloorsCount,
+                                            int configuredTotalFloors,
                                             boolean floor3EcoMode,
                                             LocalDateTime referenceTime) {
         LocalDateTime now = referenceTime != null ? referenceTime : LocalDateTime.now();
@@ -133,14 +154,15 @@ public class FinancialAnalyzer {
 
         // OPEX
         int spots = Math.max(1, stats.getTotalSpots());
-        int totalFloors = Math.max(1, activeFloorsCount + (floor3EcoMode ? 1 : 0));
+        int totalFloors = Math.max(1, configuredTotalFloors);
         double floorElecScale = Math.max(0.5, (spots / (double) totalFloors) / 20.0);
         long staffing = Math.round(staffPerShift * STAFF_HOURLY_WAGE_VND * effectiveHours);
-        int openFloors = Math.max(1, activeFloorsCount);
+        int openFloors = Math.max(1, Math.min(totalFloors, activeFloorsCount));
+        boolean ecoActuallyClosedFloor = floor3EcoMode && openFloors < totalFloors;
         long floorElec = Math.round(openFloors * FLOOR_ELECTRICITY_PER_HOUR_VND * floorElecScale * effectiveHours);
         double ecoFactor = hasEcoController ? 1.0 : 0.65;
-        long ecoSaved = floor3EcoMode ? Math.round(FLOOR_ELECTRICITY_PER_HOUR_VND * floorElecScale * effectiveHours * ecoFactor) : 0L;
-        if (floor3EcoMode && !hasEcoController) {
+        long ecoSaved = ecoActuallyClosedFloor ? Math.round(FLOOR_ELECTRICITY_PER_HOUR_VND * floorElecScale * effectiveHours * ecoFactor) : 0L;
+        if (ecoActuallyClosedFloor && !hasEcoController) {
             floorElec += Math.round(FLOOR_ELECTRICITY_PER_HOUR_VND * floorElecScale * effectiveHours * 0.35);
         }
         long evCogs = Math.round(stats.getTotalEvKwh() * EV_ELECTRICITY_COGS_PER_KWH_VND);

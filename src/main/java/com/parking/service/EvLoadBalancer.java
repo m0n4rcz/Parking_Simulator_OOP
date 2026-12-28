@@ -143,7 +143,7 @@ public interface EvLoadBalancer {
 
         @Override
         public String getDisplayName() {
-            return "Ưu tiên pin thấp & VIP";
+            return "Low battery & VIP first";
         }
     }
 
@@ -190,7 +190,7 @@ public interface EvLoadBalancer {
 
         @Override
         public String getDisplayName() {
-            return "Chia đều công suất";
+            return "Equal share";
         }
     }
 
@@ -226,7 +226,7 @@ public interface EvLoadBalancer {
 
         @Override
         public String getDisplayName() {
-            return "Không giới hạn";
+            return "No limit";
         }
     }
 }

@@ -6,109 +6,109 @@ package com.parking.model;
  */
 public enum HardwareDeviceType {
     LPR_CAMERA(
-            "Camera AI LPR (Biển số)",
+            "Plate Camera (LPR)",
             Category.GATE_ACCESS,
             Scope.LANE,
             28_000_000L,
             350_000L,
             25,
-            "Nhận diện biển số ~2s, giảm ùn tắc cổng & chống thất thoát"
+            "Reads plates in ~2s to speed up entry and stop leaks"
     ),
     RFID_UHF_READER(
-            "Đầu đọc UHF/eTag tầm xa",
+            "Card / Tag Reader",
             Category.GATE_ACCESS,
             Scope.LANE,
             18_000_000L,
             200_000L,
             15,
-            "Cư dân/VIP qua cổng không dừng, bật Anti-Passback 2FA"
+            "Fast entry for residents and VIPs with card check"
     ),
     HIGH_SPEED_BARRIER(
-            "Barie tốc độ cao 1.5s",
+            "Fast Barrier (1.5s)",
             Category.GATE_ACCESS,
             Scope.LANE,
             24_000_000L,
             300_000L,
             120,
-            "Tăng thông lượng giờ cao điểm, đóng/mở nhanh gấp 1.8x"
+            "Opens and closes 1.8x faster during rush hour"
     ),
     PAY_ON_FOOT_KIOSK(
-            "Kiosk Pay-on-Foot / VietQR",
+            "Payment Kiosk (QR)",
             Category.GATE_ACCESS,
             Scope.GARAGE,
             55_000_000L,
             600_000L,
             180,
-            "Thu tiền trước khi ra xe, giảm nhân sự & thất thoát tiền mặt"
+            "Optional self-pay station to cut cash handling"
     ),
     RAMP_ZONE_SENSOR(
-            "Cảm biến Ram dốc + LED tầng",
+            "Floor Counter + LED",
             Category.GARAGE_SENSING,
             Scope.FLOOR,
             32_000_000L,
             350_000L,
             60,
-            "Đếm xe từng tầng giá rẻ, bật Quota cư dân & tăng vòng quay"
+            "Counts cars per floor and keeps resident spots open"
     ),
     PGS_SPOT_CAMERA(
-            "Camera PGS từng ô (LED)",
+            "Bay Camera (Green/Red LED)",
             Category.GARAGE_SENSING,
             Scope.SPOT,
             5_500_000L,
             75_000L,
             12,
-            "Báo trống xanh/đỏ từng ô, Find My Car & bắt vi phạm ~99%"
+            "Shows open/taken bays and catches wrong-spot parking"
     ),
     SMART_FLOOR_LOCK(
-            "Khóa gập mặt đất (VIP/Đặt)",
+            "Floor Lock (VIP / Book)",
             Category.GARAGE_SENSING,
             Scope.SPOT,
             6_500_000L,
             90_000L,
             8,
-            "Chống cướp chỗ VIP/đặt trước tuyệt đối, bảo vệ doanh thu"
+            "Blocks other cars from taking VIP or booked spots"
     ),
     ECO_LIGHTING_CONTROLLER(
-            "Đèn & Thông gió ECO tự động",
+            "Auto Eco Lights",
             Category.GARAGE_SENSING,
             Scope.FLOOR,
             26_000_000L,
             250_000L,
             10,
-            "Tự động đóng/giảm điện tầng vắng ban đêm (ECO_STANDBY)"
+            "Dims or turns off lights on empty floors at night"
     ),
     EV_CHARGER_MOTO(
-            "Điểm sạc xe máy điện (2kW)",
+            "E-Moto Charger (2kW)",
             Category.EV_INFRASTRUCTURE,
             Scope.SPOT,
             3_500_000L,
             50_000L,
             2_000,
-            "Ổ sạc xe máy điện 1,5–2kW an toàn, chi phí đầu tư thấp"
+            "Low-cost 2kW plug for electric motorbikes"
     ),
     EV_CHARGER_AC(
-            "Trụ sạc ô tô điện (11–22kW)",
+            "EV Car Charger (22kW)",
             Category.EV_INFRASTRUCTURE,
             Scope.SPOT,
             22_000_000L,
             320_000L,
             22_000,
-            "Sạc ổn định cho ô tô điện cư dân/văn phòng, thu điện + phụ phí chiếm trụ"
+            "Standard AC charger for cars"
     ),
     EV_CHARGER_DC_FAST(
-            "Trụ sạc nhanh ô tô điện (60kW)",
+            "Fast EV Charger (60kW)",
             Category.EV_INFRASTRUCTURE,
             Scope.SPOT,
             95_000_000L,
             1_100_000L,
             60_000,
-            "Sạc siêu nhanh TTTM, quay vòng ô tô điện gấp ~2.5x trụ AC"
+            "Fast DC charging, turns over EV bays ~2.5x quicker"
     );
 
     public enum Category {
-        GATE_ACCESS("Cổng & Làn"),
-        GARAGE_SENSING("Trong hầm"),
-        EV_INFRASTRUCTURE("Hạ tầng EV");
+        GATE_ACCESS("Gate"),
+        GARAGE_SENSING("Inside Garage"),
+        EV_INFRASTRUCTURE("EV Charging");
 
         private final String displayName;
 
@@ -127,10 +127,10 @@ public enum HardwareDeviceType {
     }
 
     public enum Scope {
-        LANE("Theo làn"),
-        FLOOR("Theo tầng"),
-        SPOT("Theo ô đỗ"),
-        GARAGE("Toàn bãi");
+        LANE("Per lane"),
+        FLOOR("Per floor"),
+        SPOT("Per bay"),
+        GARAGE("Whole garage");
 
         private final String displayName;
 

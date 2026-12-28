@@ -23,7 +23,7 @@ import com.parking.model.SpotSize;
 import com.parking.model.SpotStatus;
 import com.parking.model.SpotZoneType;
 import com.parking.model.Subscription;
-import com.parking.ui.MainFrame;
+import com.parking.economics.ProposalReportExporter;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.Statement;
@@ -251,7 +251,7 @@ class SecurityAndIntegrityRegressionTest {
 
         Optional<LocalDateTime> latestTs = repo.findLatestPersistedTimestamp();
         assertTrue(latestTs.isPresent());
-        assertEquals(baseTime.plusHours(5).plusMinutes(30), latestTs.get(), "Phải tìm thấy mốc mới nhất (expires_at) để không lùi SimClock");
+        assertEquals(baseTime.plusHours(5), latestTs.get(), "Phải tìm thấy mốc mới nhất (created_at) và không nhảy trước tới expires_at tương lai");
     }
 
     // --------------------------------------------------- 6. Zone Rules, Relocate, Maintenance Guard & Allocation Strategies
@@ -457,11 +457,11 @@ class SecurityAndIntegrityRegressionTest {
         }
 
         // 7. Chống CSV Formula Injection
-        assertEquals("\"'=CMD|' /C calc'!A0\"", MainFrame.csvEscape("=CMD|' /C calc'!A0"));
-        assertEquals("\"'+1234\"", MainFrame.csvEscape("+1234"));
-        assertEquals("\"'-500\"", MainFrame.csvEscape("-500"));
-        assertEquals("\"'@SUM(A1)\"", MainFrame.csvEscape("@SUM(A1)"));
-        assertEquals("\"30A-123.45\"", MainFrame.csvEscape("30A-123.45"));
+        assertEquals("\"'=CMD|' /C calc'!A0\"", ProposalReportExporter.csvEscape("=CMD|' /C calc'!A0"));
+        assertEquals("\"'+1234\"", ProposalReportExporter.csvEscape("+1234"));
+        assertEquals("\"'-500\"", ProposalReportExporter.csvEscape("-500"));
+        assertEquals("\"'@SUM(A1)\"", ProposalReportExporter.csvEscape("@SUM(A1)"));
+        assertEquals("\"30A-123.45\"", ProposalReportExporter.csvEscape("30A-123.45"));
     }
 
     // --------------------------------------------------- 9. Second-Pass Audit Regression Tests
