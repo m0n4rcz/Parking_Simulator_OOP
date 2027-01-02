@@ -19,7 +19,12 @@ target/
 *.sqlite
 *.sqlite3
 
-# Documentations & Course slides (Excluded per instructions)
+# Documentations & Course slides (Only track ARCHITECTURE.md & UML docs in docs/)
+docs/*
+!docs/ARCHITECTURE.md
+!docs/UML_DESIGN.md
+!docs/*UML*
+!docs/*uml*
 *.pdf
 *.docx
 *.doc

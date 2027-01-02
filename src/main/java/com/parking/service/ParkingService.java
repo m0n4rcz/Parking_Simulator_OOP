@@ -2694,6 +2694,60 @@ public class ParkingService {
      * có sẵn lịch sử doanh thu dương, 2/5 trụ EV đang sạc (còn trống 3 trụ F2-23..25),
      * 1 xe VIP đang đỗ (còn trống 4 ô VIP), và 1 đơn đặt chỗ trước hiệu lực.
      */
+    public synchronized void resetSimulationToZero(LocalDateTime now) {
+        LocalDateTime ts = now != null ? now : LocalDateTime.now();
+        repo.resetForCleanDemo(ts);
+
+        spotsById.clear();
+        activeSessionsBySpotId.clear();
+        activeSessionByCanonicalPlate.clear();
+        subscriptionsById.clear();
+        reservationsById.clear();
+        blacklistByCanonicalPlate.clear();
+        recentIncidents.clear();
+        recentAuditLogs.clear();
+        overstayAlertedSessions.clear();
+        evIdleAlertedSessions.clear();
+        floor3EcoMode = false;
+        configuredFloorCount = 3;
+        activeFloorCount = 3;
+        entryLaneCount = 2;
+        exitLaneCount = 2;
+        enableResidentGroup = true;
+        enableVipGroup = true;
+        enablePreBookingGroup = true;
+        residentQuotaHold = DEFAULT_RESIDENT_QUOTA_HOLD;
+        evSubstationLimitKw = DEFAULT_EV_SUBSTATION_LIMIT_KW;
+        evLoadBalancer = new EvLoadBalancer.PriorityWeightedLoadBalancer();
+        evPowerHistory.clear();
+        setDynamicPricingEnabled(false);
+        sensingTier = SensingTier.HYBRID_SMART;
+        hardwareConfig = HardwareConfiguration.fromPreset(SensingTier.HYBRID_SMART);
+        simulatedHoursElapsed = 0.0;
+        lastTickTime = ts;
+
+        loadSpots();
+        loadOperationalData();
+        syncSpotLevelCountsIntoConfig();
+        persistHardwareConfig();
+        nextSessionId.set(1L);
+        nextReservationId.set(1L);
+        nextIncidentId.set(1L);
+        nextAuditId.set(1L);
+        stats.restoreHistoricalSummary(repo.getHistoricalStatsSummary());
+        stats.resetLiveCountersAfterDemoReset();
+        evPowerHistory.clear();
+        syncStats();
+
+        recordAudit(ts, currentOperatorRole, "RESET_GARAGE_STATE", "GARAGE",
+                "Reset simulation data to 0 (kept VIP & Resident passes).");
+        HardwareConfiguration snapshot = hardwareConfig.copy();
+        notifyListeners(l -> l.onHardwareConfigChanged(snapshot));
+        for (ParkingSpot spot : spotsById.values()) {
+            notifyListeners(l -> l.onSpotStateChanged(spot));
+        }
+    }
+
     public synchronized void resetToCleanDemoState(LocalDateTime now) {
         LocalDateTime ts = now != null ? now : LocalDateTime.now();
         repo.resetForCleanDemo(ts);
@@ -2736,7 +2790,7 @@ public class ParkingService {
         nextAuditId.set(1L);
         syncStats();
 
-        // 1. Seed 5 phiên lịch sử hoàn tất trong 5 giờ trước để P&L & Lịch sử có số liệu thực
+        // 1. Seed 5 completed historical sessions
         String[][] histSeeds = {
                 {"MOTORCYCLE", "29B1-412.88", "F1-01", "210", "65"},
                 {"CAR", "30G-512.34", "F2-01", "240", "90"},
@@ -2760,7 +2814,7 @@ public class ParkingService {
             }
         }
 
-        // 2. Seed 8 xe đang đỗ cân đối ở cả 3 tầng (để lại 3/5 trụ sạc EV F2-23..25 trống sẵn sàng demo!)
+        // 2. Seed 8 parked cars (leave F2-23..25 free)
         checkInDetailed(new CheckInRequest(VehicleFactory.createVehicle("MOTORCYCLE", "29B1-603.22"), ts.minusMinutes(45), "RES-C0603", null, "F1-01", false, true));
         checkInDetailed(new CheckInRequest(VehicleFactory.createVehicle("ELECTRIC_MOTORCYCLE", "29M1-901.18"), ts.minusMinutes(38), "RES-C0901", null, "F1-13", false, true));
         checkInDetailed(new CheckInRequest(VehicleFactory.createVehicle("CAR", "30A-120.51"), ts.minusMinutes(65), "RES-A1205-1", null, "F2-01", false, true));
@@ -2770,17 +2824,15 @@ public class ParkingService {
         checkInDetailed(new CheckInRequest(VehicleFactory.createVehicle("ELECTRIC_CAR", "30K-110.44"), ts.minusMinutes(25), "RES-B1104", null, "F2-22", false, true));
         checkInDetailed(new CheckInRequest(VehicleFactory.createVehicle("TRUCK", "29D-882.10"), ts.minusMinutes(55), null, null, "F3-01", false, true));
 
-        // 3. Seed 1 đơn đặt chỗ trước hiệu lực tại F1-19 để sẵn sàng demo Đặt trước / Cướp ô
+        // 3. Seed 1 active reservation
         createReservation("30H-229.45", "CAR", false, ts, 35);
 
-        // 4. Đồng bộ lại thống kê lịch sử (chỉ giữ doanh thu sạch của các phiên vừa tạo)
         stats.restoreHistoricalSummary(repo.getHistoricalStatsSummary());
         stats.resetLiveCountersAfterDemoReset();
         simulatedHoursElapsed = 6.0;
         lastTickTime = ts;
         syncStats();
 
-        // Khởi tạo chuỗi 6 điểm tải điện gần nhất để biểu đồ tải có đường xu hướng ngay khi mở
         evPowerHistory.clear();
         EvLoadBalancer.PowerAllocationSnapshot nowSnap = computeEvPowerAllocation();
         double[] histFactors = {0.52, 0.78, 1.05, 0.92, 0.85, 1.0};
@@ -2794,8 +2846,8 @@ public class ParkingService {
             ));
         }
 
-        recordAudit(ts, currentOperatorRole, "RESET_GARAGE_STATE", "TOÀN BÃI",
-                "Đặt lại bãi xe về trạng thái ban đầu (8 xe đang gửi · 3/5 trụ sạc tầng 2 còn trống · 1 đặt chỗ trước).");
+        recordAudit(ts, currentOperatorRole, "RESET_GARAGE_STATE", "GARAGE",
+                "Reset garage to demo state (8 parked cars, 3/5 EV chargers open, 1 reservation).");
         HardwareConfiguration snapshot = hardwareConfig.copy();
         notifyListeners(l -> l.onHardwareConfigChanged(snapshot));
         for (ParkingSpot spot : spotsById.values()) {

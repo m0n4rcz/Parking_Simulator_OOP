@@ -530,12 +530,15 @@ public class ParkingApiServer {
                 this.pendingVisualParams = null;
                 this.pendingVisualFingerprint = null;
             }
+            synchronized (simulationRuns) {
+                simulationRuns.clear();
+            }
             simEngine.clearForDemoReset();
             simClock.setCurrentTime(now);
-            parkingService.resetToCleanDemoState(now);
+            parkingService.resetSimulationToZero(now);
             sendJson(ex, 200, Map.of(
                     "ok", true,
-                    "message", "Garage reset to default.",
+                    "message", "Simulation reset to 0 (VIP & Residents kept).",
                     "state", buildStateSnapshot()
             ));
         } catch (RuntimeException e) {

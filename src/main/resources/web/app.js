@@ -1729,6 +1729,10 @@
         const res = await ParkApi.post("/api/sim/reset-demo", {});
         appState.configDirty = false;
         appState.scaleSyncedFromServer = false;
+        appState.simulationRuns = [];
+        appState.latestSimRun = null;
+        appState.selectedRunId = null;
+        appState.selectedRunDetail = null;
         toast(res.message, "ok");
         await pollState();
         syncWorkingConfigFromServer(true);

@@ -261,10 +261,10 @@ public class WebSimulationEngine {
         scheduledExitsByPlate.clear();
         liveLogs.clear();
         resetBarrierAndFlashArrays();
-        lastTelemetry = "Garage reset: 8 parked cars, 3/5 EV chargers open.";
+        lastTelemetry = "Simulation reset to 0 (VIP & Residents kept).";
         lastDecision = createDecision(
-                "ok", "Garage data reset", "—", "F2-23", 2,
-                List.of("8 cars parked, 3 EV chargers free on Floor 2, 1 booking on Floor 1."));
+                "ok", "Simulation reset to 0", "—", "—", 1,
+                List.of("All simulation data cleared. VIP and Resident passes kept."));
         focusDemoFloor(2);
         pushLog("INFO", lastTelemetry);
     }
